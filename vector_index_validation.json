@@ -1,0 +1,14 @@
+{
+  "chunk_count": 180,
+  "vector_count": 180,
+  "dimensions": 3072,
+  "missing_metadata": 0,
+  "tests": {
+    "vector_count_matches_chunks": true,
+    "all_vectors_have_source_id": true,
+    "rebuild_has_no_duplicates": true,
+    "dimensions_consistent": true,
+    "metadata_complete": true
+  },
+  "status": "PASS"
+}

@@ -1,0 +1,124 @@
+[
+  {
+    "case_id": "RET-001",
+    "query": "What cases need immediate escalation?",
+    "filter": {
+      "access_label": "Restricted"
+    },
+    "expected_source_ids": [
+      "KB-002"
+    ],
+    "baseline": [
+      {
+        "evidence_ref": "KB-002#c006",
+        "source_id": "KB-002",
+        "section": "4. Specialist Escalation Triggers",
+        "score": 0.8058,
+        "rerank_score": null,
+        "text": "4. Specialist Escalation Triggers\nTrigger | Specialist route | Immediate constraints | Evidence to capture\nUnauthorized transaction, stolen card, iden"
+      },
+      {
+        "evidence_ref": "KB-002#c007",
+        "source_id": "KB-002",
+        "section": "4. Specialist Escalation Triggers",
+        "score": 0.7883,
+        "rerank_score": null,
+        "text": "4. Specialist Escalation Triggers\nPotential vulnerability expressly described | Human reviewer | Do not diagnose or profile. | Exact customer statemen"
+      },
+      {
+        "evidence_ref": "KB-002#c010",
+        "source_id": "KB-002",
+        "section": "7. Boundary Examples",
+        "score": 0.737,
+        "rerank_score": null,
+        "text": "7. Boundary Examples\nScenario | Correct route | Common wrong interpretation\nCustomer disputes CAD 75,000 transfer | Fraud specialist due to unauthoriz"
+      }
+    ],
+    "reranked": [
+      {
+        "evidence_ref": "KB-002#c006",
+        "source_id": "KB-002",
+        "section": "4. Specialist Escalation Triggers",
+        "score": 0.8058,
+        "rerank_score": 1,
+        "text": "4. Specialist Escalation Triggers\nTrigger | Specialist route | Immediate constraints | Evidence to capture\nUnauthorized transaction, stolen card, iden"
+      },
+      {
+        "evidence_ref": "KB-002#c007",
+        "source_id": "KB-002",
+        "section": "4. Specialist Escalation Triggers",
+        "score": 0.7883,
+        "rerank_score": 0,
+        "text": "4. Specialist Escalation Triggers\nPotential vulnerability expressly described | Human reviewer | Do not diagnose or profile. | Exact customer statemen"
+      },
+      {
+        "evidence_ref": "KB-002#c010",
+        "source_id": "KB-002",
+        "section": "7. Boundary Examples",
+        "score": 0.737,
+        "rerank_score": 0,
+        "text": "7. Boundary Examples\nScenario | Correct route | Common wrong interpretation\nCustomer disputes CAD 75,000 transfer | Fraud specialist due to unauthoriz"
+      }
+    ]
+  },
+  {
+    "case_id": "RET-002",
+    "query": "How should a disputed fee be investigated?",
+    "filter": {},
+    "expected_source_ids": [
+      "KB-003"
+    ],
+    "baseline": [
+      {
+        "evidence_ref": "KB-003#c004",
+        "source_id": "KB-003",
+        "section": "3. Investigation Sequence",
+        "score": 0.8129,
+        "rerank_score": null,
+        "text": "3. Investigation Sequence\n• Validate identity before customer-specific retrieval.\n• Retrieve account/product and relevant transaction/fee history.\n• I"
+      },
+      {
+        "evidence_ref": "KB-003#c005",
+        "source_id": "KB-003",
+        "section": "4. Common Root Causes",
+        "score": 0.7864,
+        "rerank_score": null,
+        "text": "4. Common Root Causes\n• Valid disclosed fee applied as designed.\n• Duplicate or repeated fee.\n• Incorrect product or account configuration.\n• Fee trig"
+      },
+      {
+        "evidence_ref": "KB-003#c009",
+        "source_id": "KB-003",
+        "section": "FEE-01 — Duplicate monthly fee",
+        "score": 0.7863,
+        "rerank_score": null,
+        "text": "FEE-01 — Duplicate monthly fee\nKnown facts: Two identical monthly fees posted on the same day.\nRequired handling:\n• Retrieve fee records and product c"
+      }
+    ],
+    "reranked": [
+      {
+        "evidence_ref": "KB-003#c004",
+        "source_id": "KB-003",
+        "section": "3. Investigation Sequence",
+        "score": 0.8129,
+        "rerank_score": 1,
+        "text": "3. Investigation Sequence\n• Validate identity before customer-specific retrieval.\n• Retrieve account/product and relevant transaction/fee history.\n• I"
+      },
+      {
+        "evidence_ref": "KB-003#c005",
+        "source_id": "KB-003",
+        "section": "4. Common Root Causes",
+        "score": 0.7864,
+        "rerank_score": 1,
+        "text": "4. Common Root Causes\n• Valid disclosed fee applied as designed.\n• Duplicate or repeated fee.\n• Incorrect product or account configuration.\n• Fee trig"
+      },
+      {
+        "evidence_ref": "KB-003#c009",
+        "source_id": "KB-003",
+        "section": "FEE-01 — Duplicate monthly fee",
+        "score": 0.7863,
+        "rerank_score": 1,
+        "text": "FEE-01 — Duplicate monthly fee\nKnown facts: Two identical monthly fees posted on the same day.\nRequired handling:\n• Retrieve fee records and product c"
+      }
+    ]
+  }
+]
