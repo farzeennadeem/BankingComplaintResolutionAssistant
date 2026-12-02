@@ -40,11 +40,20 @@ class RetrievalService:
 
 #Step 2 filters
     @staticmethod
-    def _build_where(document_type=None, version = None, access_label=None):
+    def _build_where(document_type=None, version=None, access_label=None, source_id=None):
         """Turn the filters into a ChromaDB 'where' clause, using the metadata model's field names.
+        A filter can be one value ("Policy") or a list (["Policy", "FAQ"] = any of them).
         Only filters that were given are used. none given -> None (search everything)."""
-        given = {"document_type": document_type, "version": version, "access_label": access_label}
-        conditions = [{field: value} for field, value in given.items() if value is not None]
+        given = {"document_type": document_type, "version": version,
+                 "access_label": access_label, "source_id": source_id}
+        conditions = []
+        for field, value in given.items():
+            if value is None:
+                continue
+            if isinstance(value, list):
+                conditions.append({field: {"$in": value}})   # any of several values
+            else:
+                conditions.append({field: value})
 
         # $and with one condition is an error so we need these cases:
         if not conditions:          # no filters: ChromaDB searches every chunk
@@ -54,15 +63,16 @@ class RetrievalService:
         # Two or more: ChromaDB needs them wrapped in "$and" (all must match)
         return {"$and": conditions}
 
-#Step 1 retrieval + filters
+#Step 1 retrieval + filters + rerank
 
-    def retrieve(self, query, top_k=DEFAULT_TOP_K, document_type=None, version=None, access_label=None, rerank_results=False):
+    def retrieve(self, query, top_k=DEFAULT_TOP_K, document_type=None, version=None, access_label=None,
+                 source_id=None, rerank_results=False):
         """Return the top_k chunks closest in meaning to the query: text, score and metadata."""
         if not query or not query.strip():                     # empty query
             raise ValueError("Query cannot be empty")
 
-        where = self._build_where(document_type, version, access_label) #step2
-        query_vector = self._embed_query(query)    #question -> vector
+        where = self._build_where(document_type, version, access_label, source_id) #step2
+        query_vector = self._embed_query(query)    # question -> vector
         
         try:
             results = self.store.search(query_vector, top_k=top_k, where=where)  # vector -> closest chunks

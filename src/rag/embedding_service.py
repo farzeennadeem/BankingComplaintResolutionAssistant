@@ -43,8 +43,10 @@ def make_embedder(settings):
 
 
 def normalise(vector):
-    """Scale a vector to length 1 (embedding_config.json "normalise": true)."""
-    length = math.sqrt(sum(v * v for v in vector))
+    """Scale a vector to length 1 (embedding_config.json "normalise": true)
+    This is done so each vector's chunk has the same length and only direction matters between them
+    """
+    length = math.sqrt(sum(v * v for v in vector)) #pythagoras
     return [v / length for v in vector] if length else list(vector)
 
 

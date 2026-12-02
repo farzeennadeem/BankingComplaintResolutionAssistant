@@ -33,3 +33,9 @@ class ApprovalRequired(DomainError):   # compensation above CAD 1,000 without ap
 class ValidationError(DomainError):    # bad input, e.g. a reason that's too short (your coach mentioned this one)
     code = "VALIDATION_ERROR"
     http_status = 422
+
+
+class DependencyUnavailable(DomainError):  # e.g. the vector index or Gemini can't be reached
+    code = "DEPENDENCY_UNAVAILABLE"
+    http_status = 503
+    retryable = True

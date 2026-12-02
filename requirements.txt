@@ -5,3 +5,8 @@ python-docx
 google-genai
 chromadb
 python-dotenv
+
+langchain
+langchain-google-genai
+fastapi
+uvicorn

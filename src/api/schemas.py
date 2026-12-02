@@ -4,6 +4,7 @@ Request models check what callers send (wrong or extra fields -> 422).
 Response models list only the fields we want to return, so nothing extra
 (email, phone, balances) can leak even if a repository returns it.
 Values match what is in our bank.db."""
+from datetime import date
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -93,3 +94,38 @@ class CreateComplaintRequest(Strict):
                       "Card Issue", "Customer Service", "Fraud Claim"]
     complaint_text: str = Field(min_length=10, max_length=2000)
     priority: Literal["Low", "Medium", "High", "Critical"]
+
+
+# Policy search (Sprint 2: POST /policy/query, contract PolicyQueryRequest / PolicyQueryResponse)
+
+class PolicyQueryFilters(Strict):
+    document_type: Optional[List[Literal["Policy", "Playbook", "Guide", "FAQ", "Casebook", "Bulletin"]]] = None
+    source_ids: Optional[List[str]] = None
+    effective_on: Optional[date] = None          # only versions in force on this date (default today)
+
+
+class PolicyQueryRequest(Strict):
+    query: str = Field(min_length=3, max_length=500)
+    top_k: int = Field(default=5, ge=1, le=10)
+    filters: PolicyQueryFilters = Field(default_factory=PolicyQueryFilters)
+    complaint_id: Optional[str] = Field(default=None, pattern=r"^CP[0-9]{5}$")
+
+
+class PolicyEvidence(Out):                      # one search result, flat, as in the contract
+    evidence_ref: str
+    source_id: str
+    title: str
+    document_type: str
+    version: str
+    effective_date: str
+    access_label: str
+    chunk_id: str
+    text: str
+    score: float
+
+
+class PolicyQueryResponse(Out):
+    query: str
+    evidence_status: Literal["sufficient", "insufficient_evidence", "conflicting_evidence"]
+    results: List[PolicyEvidence]
+    conflicts: List[dict] = []

@@ -46,8 +46,7 @@ class VectorStore:
         return self.collection.get(include=["embeddings", "metadatas"])
 
     def search(self, query_vector, top_k=5, where=None):
-        """Find the top_k closest chunks. where = optional metadata filter,
-        e.g. {"access_label": "Internal"}. Returns plain dicts, so callers never see ChromaDB"""
+        """Find the top_k closest chunks"""
         result = self.collection.query(query_embeddings=[query_vector], n_results=top_k,
                                        where=where, include=["documents", "metadatas", "distances"])
         hits = []
