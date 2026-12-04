@@ -10,3 +10,6 @@ langchain
 langchain-google-genai
 fastapi
 uvicorn
+
+mcp
+langchain-mcp-adapters

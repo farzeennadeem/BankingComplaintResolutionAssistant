@@ -1,7 +1,8 @@
-from fastapi import APIRouter
-from pydantic import BaseModel
 import uuid
 from typing import Optional
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
 
 from src.agents.customer_agent import ask_customer_agent
 
@@ -17,7 +18,8 @@ class AgentResponse(BaseModel):     # what we send back
     thread_id: str
 
 @router.post("/customers", response_model=AgentResponse)
-def ask(body: AgentRequest):
+async def ask(body: AgentRequest, request: Request):
     thread_id = body.thread_id or str(uuid.uuid4())
-    reply = ask_customer_agent(body.message, thread_id)
+    agent = request.app.state.customer_agent
+    reply = await ask_customer_agent(agent, body.message, thread_id)
     return {"reply": reply, "thread_id": thread_id}

@@ -9,18 +9,30 @@ import uuid
 
 from fastapi import FastAPI, Request
 
+from contextlib import asynccontextmanager
+
+from src.agents.customer_agent import build_agent
+from src.agents.mcp_client import client
+
 from src.api.errors import install_error_handlers, internal_error
 from src.logging_config import configure_logging, get_logger
 from src.api.routers import agent, complaints, customers, health, policy
 from src.config import get_settings 
 from src.data.database_manager import DatabaseManager 
 from src.services.complaint_service import ComplaintService
-  
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Runs once at startup, before any request. MCP server must already be running."""
+    tools = await client.get_tools()               # 1. fetch tools from the MCP server
+    app.state.customer_agent = build_agent(tools)  # 2. build the agent once, store on the app
+    yield                                          # 3. app starts accepting requests here
 
 def create_app(db=None, service=None, retrieval=None): 
     settings = get_settings()
     configure_logging(settings.log_level) 
-    app = FastAPI(title=settings.app_name, version=settings.version) #fastAPI constructor, which creates the app object (REST API server)
+    app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan) #fastAPI constructor, which creates the app object (REST API server)
     app.state.db = db or DatabaseManager() 
     app.state.service = service or ComplaintService(app.state.db) 
     app.state.retrieval = retrieval   # created on the first policy search (see routers/policy.py)
