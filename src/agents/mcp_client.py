@@ -7,4 +7,8 @@ client = MultiServerMCPClient({
         "transport": "streamable_http",
         "url": "http://127.0.0.1:8001/mcp",
     },
+    "policy": {
+        "transport": "streamable_http",
+        "url": "http://127.0.0.1:8002/mcp",
+    }
 })

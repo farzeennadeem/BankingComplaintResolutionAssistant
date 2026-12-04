@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from src.agents.customer_agent import build_agent
 from src.agents.mcp_client import client
+from src.agents.policy_agent import build_policy_agent
 
 from src.api.errors import install_error_handlers, internal_error
 from src.logging_config import configure_logging, get_logger
@@ -24,10 +25,12 @@ from src.services.complaint_service import ComplaintService
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Runs once at startup, before any request. MCP server must already be running."""
-    tools = await client.get_tools()               # 1. fetch tools from the MCP server
-    app.state.customer_agent = build_agent(tools)  # 2. build the agent once, store on the app
-    yield                                          # 3. app starts accepting requests here
+    """Runs once at startup, before any request. MCP servers must already be running."""
+    complaint_tools = await client.get_tools(server_name="complaints")  # only complaints server tools
+    policy_tools = await client.get_tools(server_name="policy")         # only policy server tools
+    app.state.customer_agent = build_agent(complaint_tools)
+    app.state.policy_agent = build_policy_agent(policy_tools)
+    yield
 
 def create_app(db=None, service=None, retrieval=None): 
     settings = get_settings()
