@@ -17,11 +17,10 @@ from src.agents.policy_agent import build_policy_agent
 
 from src.api.errors import install_error_handlers, internal_error
 from src.logging_config import configure_logging, get_logger
-from src.api.routers import agent, complaints, customers, health, policy
 from src.config import get_settings 
 from src.data.database_manager import DatabaseManager 
 from src.services.complaint_service import ComplaintService
-
+from src.api.routers import accounts, agent, complaints, customers, fees, health, policy
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -45,6 +44,8 @@ def create_app(db=None, service=None, retrieval=None):
     app.include_router(complaints.router)
     app.include_router(policy.router)
     app.include_router(agent.router)
+    app.include_router(accounts.router)
+    app.include_router(fees.router)
 
     # Add middleware for correlation and logging
     @app.middleware("http")

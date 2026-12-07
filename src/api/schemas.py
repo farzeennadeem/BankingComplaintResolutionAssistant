@@ -95,6 +95,117 @@ class CreateComplaintRequest(Strict):
     complaint_text: str = Field(min_length=10, max_length=2000)
     priority: Literal["Low", "Medium", "High", "Critical"]
 
+class AccountBalance(Out):
+    account_id: str
+    account_type: str
+    status: str
+    current_balance: float
+
+class Transaction(Out):
+    transaction_id: str
+    transaction_type: str
+    amount: float
+    processed_at: str
+    balance_before: Optional[float] = None
+    balance_after: Optional[float] = None
+    description: Optional[str] = None
+
+
+class AccountTransactions(Out):
+    account_id: str
+    transactions: List[Transaction]
+
+
+class Account(Out):                              # one account in a customer's list (no balance, no number)
+    account_id: str
+    account_type: str
+    status: str
+
+
+class CustomerAccounts(Out):
+    customer_id: str
+    accounts: List[Account]
+
+
+class ComplaintUpdateResult(Out):
+    complaint_id: str
+    category: str
+    priority: Optional[str] = None
+    complaint_text: str
+    status: str
+    audit_id: int
+
+
+class AssignResult(Out):
+    complaint_id: str
+    previous_analyst_id: Optional[str] = None
+    assigned_analyst_id: str
+    audit_id: int
+
+
+class BalanceUpdateResult(Out):
+    account_id: str
+    previous_balance: float
+    current_balance: float
+    transaction_id: str
+    audit_id: int
+
+
+class FeeReversalResult(Out):
+    fee_id: str
+    account_id: str
+    amount_refunded: float
+    current_balance: float
+    transaction_id: str
+    audit_id: int
+
+
+class DeleteResult(Out):
+    complaint_id: str
+    previous_status: str
+    status: str
+    audit_event_id: str
+    audit_id: int
+
+
+class CloseResult(Out):
+    complaint_id: str
+    previous_status: str
+    status: str
+    date_closed: str
+    closed_by: Optional[str] = None
+    audit_event_id: str
+
+
+# Sprint 3 requests
+
+Categories = Literal["Fee Dispute", "Service Delay", "Transaction Error", "Online Banking",
+                     "Card Issue", "Customer Service", "Fraud Claim"]
+Priorities = Literal["Low", "Medium", "High", "Critical"]
+
+
+class ComplaintUpdateRequest(Strict):            # PUT replaces all editable fields at once
+    category: Categories
+    priority: Priorities
+    complaint_text: str = Field(min_length=10, max_length=2000)
+
+
+class AssignRequest(Strict):
+    analyst_id: str = Field(pattern=r"^EMP[0-9]{3}$")
+
+
+class BalanceUpdateRequest(Strict):
+    amount: float = Field(description="Positive = credit, negative = debit (CAD)")
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class FeeReversalRequest(Strict):
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class CloseRequest(Strict):
+    compensation_cad: float = Field(default=0, ge=0)
+
 
 # Policy search (Sprint 2: POST /policy/query, contract PolicyQueryRequest / PolicyQueryResponse)
 

@@ -15,7 +15,7 @@ class ComplaintRepository:
 
     def get_for_customer(self, customer_id):
         rows = self.conn.execute(
-            text("SELECT * FROM complaint WHERE customer_id = :customer_id"),
+            text("SELECT * FROM complaint WHERE customer_id = :customer_id AND status != 'Deleted'"),  # soft-deleted complaints are hidden from lists
             {"customer_id": customer_id},
         ).mappings().fetchall()
         return [dict(r) for r in rows]
@@ -48,6 +48,22 @@ class ComplaintRepository:
             {"status": status, "complaint_id": complaint_id},
         )
         return result.rowcount      # how many rows changed
+
+    def update_details(self, complaint_id, category, priority, complaint_text):
+        result = self.conn.execute(
+            text("UPDATE complaint SET category = :category, priority = :priority, "
+                 "complaint_text = :complaint_text WHERE complaint_id = :complaint_id"),
+            {"category": category, "priority": priority, "complaint_text": complaint_text,
+             "complaint_id": complaint_id},
+        )
+        return result.rowcount
+
+    def assign(self, complaint_id, analyst_id):
+        result = self.conn.execute(
+            text("UPDATE complaint SET assigned_analyst_id = :analyst_id WHERE complaint_id = :complaint_id"),
+            {"analyst_id": analyst_id, "complaint_id": complaint_id},
+        )
+        return result.rowcount
 
     def next_id(self):
         row = self.conn.execute(

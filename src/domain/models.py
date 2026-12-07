@@ -15,6 +15,7 @@ class ComplaintStatus(str, Enum):
     PENDING_APPROVAL = "Pending Approval"
     ESCALATED = "Escalated"
     CLOSED = "Closed"
+    DELETED = "Deleted"          # soft delete: the row stays for the audit trail, hidden from lists
 
 class Priority(str, Enum):
     LOW = "Low"

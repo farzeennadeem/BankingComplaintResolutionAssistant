@@ -3,6 +3,9 @@ from src.data.database_manager import DatabaseManager
 from src.services.complaint_service import ComplaintService
 from src.domain.errors import DomainError
 
+from decimal import Decimal
+from typing import Literal, Optional
+
 mcp = FastMCP("complaints", port=8001)
 
 service = ComplaintService(DatabaseManager())
@@ -38,5 +41,136 @@ def get_customer_complaints(customer_id: str) -> dict:
     except DomainError as e:
         return {"error": e.code, "message": e.message}
 
+@mcp.tool()
+def get_complaint(complaint_id: str) -> dict:
+    """Get one complaint's full details, status history and linked service requests.
+    complaint_id looks like CMP001."""
+    try:
+        return service.get_complaint(complaint_id)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+@mcp.tool()
+def create_complaint(customer_id: str,
+                     channel: Literal["Phone", "Email", "Branch", "Web"],
+                     category: Literal["Fee Dispute", "Service Delay", "Transaction Error", "Online Banking",
+                                       "Card Issue", "Customer Service", "Fraud Claim"],
+                     complaint_text: str,
+                     priority: Literal["Low", "Medium", "High", "Critical"],
+                     account_id: Optional[str] = None) -> dict:
+    """Create a new complaint for a customer. customer_id looks like CUS001, account_id like ACC001.
+    complaint_text should describe the problem in the customer's words (at least 10 characters)."""
+    try:
+        return service.create_complaint(customer_id, account_id, channel, category,
+                                        complaint_text, priority)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+@mcp.tool()
+def change_status(complaint_id: str,
+                  target_status: Literal["Open", "In Review", "Pending Approval", "Escalated", "Closed"],
+                  reason: str,
+                  role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Move a complaint to a new status. complaint_id looks like CMP001.
+    reason explains why (at least 5 characters). Only some moves are allowed per role."""
+    try:
+        return service.change_status(complaint_id, target_status, reason, role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+@mcp.tool()
+def close_complaint(complaint_id: str,
+                    compensation_cad: float = 0,
+                    role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Close a complaint, optionally with compensation in CAD. complaint_id looks like CMP001.
+    Only a Supervisor can close. Compensation above CAD 1000 needs approval."""
+    try:
+        return service.close(complaint_id, Decimal(str(compensation_cad)), role=role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+@mcp.tool()
+def get_account_balance(account_id: str) -> dict:
+    """Get an account's current balance, type and status. account_id looks like ACC001."""
+    try:
+        return service.get_account_balance(account_id)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
+# ---------- Sprint 3 tools ----------
+# NOTE: role is a temporary tool argument until JWT is added; then it comes from the verified token.
+
+@mcp.tool()
+def get_account_transactions(account_id: str, limit: int = 20) -> dict:
+    """List an account's recent transactions, newest first (type, amount, date, balance before/after).
+    account_id looks like ACC001."""
+    try:
+        return service.get_transactions(account_id, limit)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
+@mcp.tool()
+def update_complaint(complaint_id: str,
+                     category: Literal["Fee Dispute", "Service Delay", "Transaction Error", "Online Banking",
+                                       "Card Issue", "Customer Service", "Fraud Claim"],
+                     priority: Literal["Low", "Medium", "High", "Critical"],
+                     complaint_text: str,
+                     role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Replace a complaint's details: category, priority and text (all three are required).
+    complaint_id looks like CMP001. Closed or deleted complaints can't be edited."""
+    try:
+        return service.update_complaint(complaint_id, category, priority, complaint_text, role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
+@mcp.tool()
+def assign_complaint(complaint_id: str, analyst_id: str,
+                     role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Assign a complaint to an analyst. complaint_id looks like CMP001, analyst_id like EMP001.
+    Only a Supervisor can assign, and only to an employee whose role is Analyst."""
+    try:
+        return service.assign_complaint(complaint_id, analyst_id, role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
+@mcp.tool()
+def update_account_balance(account_id: str, amount: float, reason: str,
+                           role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Adjust an account balance by an amount in CAD: positive credits, negative debits.
+    account_id looks like ACC001. reason is required. Supervisor only; over CAD 1000 needs approval.
+    Records a transaction and an audit entry."""
+    try:
+        return service.update_balance(account_id, amount, reason, role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
+@mcp.tool()
+def reverse_fee(fee_id: str, reason: str,
+                role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Refund a fee back to its account. fee_id looks like FEE001. reason is required.
+    Supervisor only. A fee can only be reversed once."""
+    try:
+        return service.reverse_fee(fee_id, reason, role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
+@mcp.tool()
+def delete_complaint(complaint_id: str, reason: str,
+                     role: Literal["Analyst", "Supervisor"] = "Analyst") -> dict:
+    """Delete a complaint (soft delete: marked Deleted, history kept for audit).
+    complaint_id looks like CMP001. reason is required. Supervisor only."""
+    try:
+        return service.delete_complaint(complaint_id, reason, role)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
+
+
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")  # start server over HTTP
+

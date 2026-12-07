@@ -12,11 +12,15 @@ from datetime import date, datetime, timezone
 from decimal import Decimal 
 
 from src.data.account_repository import AccountRepository 
+from src.data.audit_repository import AuditRepository
+from src.data.employee_repository import EmployeeRepository
+from src.data.fee_repository import FeeRepository
+from src.data.transaction_repository import TransactionRepository
 from src.data.complaint_repository import ComplaintRepository 
 from src.data.customer_repository import CustomerRepository 
 from src.data.history_repository import HistoryRepository 
 from src.data.service_request_repository import ServiceRequestRepository 
-from src.domain.errors import ApprovalRequired, ForbiddenRole, InvalidTransition, NotFound 
+from src.domain.errors import ApprovalRequired, ForbiddenRole, InvalidTransition, NotFound, ValidationError
 from src.domain.models import CLOSABLE, ComplaintStatus, Role, needs_approval, transition_problem 
 
 @dataclass 
@@ -27,11 +31,17 @@ class Repositories:
     complaints: object 
     history: object 
     requests: object
+    transactions: object = None   # Sprint 3 repositories (defaults keep older test fakes working)
+    fees: object = None
+    audit: object = None
+    employees: object = None
 
 def make_repositories(conn): 
     """The real repositories, all on one connection (so one transaction).""" 
     return Repositories(CustomerRepository(conn), AccountRepository(conn), ComplaintRepository(conn), 
-                        HistoryRepository(conn), ServiceRequestRepository(conn)) 
+                        HistoryRepository(conn), ServiceRequestRepository(conn),
+                        TransactionRepository(conn), FeeRepository(conn), AuditRepository(conn),
+                        EmployeeRepository(conn)) 
 
   
 
@@ -142,7 +152,157 @@ class ComplaintService:
                               datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), actor_id)
         return {"complaint_id": complaint_id, "status": complaint["status"]}
 
+    def get_account_balance(self, account_id):
+        with self.db.transaction() as conn:
+            account = self.repositories(conn).accounts.get_by_id(account_id)
+        if account is None:
+            raise NotFound(f"Account {account_id} not found.")
+        return {"account_id": account["account_id"], "account_type": account["account_type"],
+                "status": account["status"], "current_balance": float(account["current_balance"])}
+
+    # ---------- Sprint 3: new operations ----------
+
+    def get_transactions(self, account_id, limit=20):
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            if repos.accounts.get_by_id(account_id) is None:
+                raise NotFound(f"Account {account_id} not found.")
+            transactions = repos.transactions.get_for_account(account_id, limit)
+        return {"account_id": account_id, "transactions": transactions}
+
+    def update_complaint(self, complaint_id, category, priority, complaint_text, role, actor_id=None):
+        """PUT: replace a complaint's editable details (category, priority, text)."""
+        _require_role(role, {Role.ANALYST.value, Role.SUPERVISOR.value}, "update a complaint")
+        if len(complaint_text.strip()) < 10:
+            raise ValidationError("complaint_text must be at least 10 characters.")
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            complaint = repos.complaints.get_by_id(complaint_id)
+            if complaint is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            if _is_finished(complaint["status"]):
+                raise InvalidTransition(f"A complaint in status {complaint['status']} cannot be edited.")
+            repos.complaints.update_details(complaint_id, category, priority, complaint_text)
+            audit_id = repos.audit.add("COMPLAINT", complaint_id, "UPDATE", actor_id, _now(),
+                                       f"Details replaced (category={category}, priority={priority})")
+            updated = repos.complaints.get_by_id(complaint_id)
+        return {"complaint_id": complaint_id, "category": updated["category"],
+                "priority": updated["priority"], "complaint_text": updated["complaint_text"],
+                "status": updated["status"], "audit_id": audit_id}
+
+    def assign_complaint(self, complaint_id, analyst_id, role, actor_id=None):
+        """PATCH: give a complaint to an analyst. Supervisor only."""
+        _require_role(role, {Role.SUPERVISOR.value}, "assign a complaint")
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            complaint = repos.complaints.get_by_id(complaint_id)
+            if complaint is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            if _is_finished(complaint["status"]):
+                raise InvalidTransition(f"A complaint in status {complaint['status']} cannot be assigned.")
+            employee = repos.employees.get_by_id(analyst_id)
+            if employee is None:
+                raise NotFound(f"Employee {analyst_id} not found.")
+            if employee["role"] != Role.ANALYST.value:
+                raise ValidationError(f"{analyst_id} is a {employee['role']}, not an Analyst.")
+            previous = complaint["assigned_analyst_id"]
+            repos.complaints.assign(complaint_id, analyst_id)
+            audit_id = repos.audit.add("COMPLAINT", complaint_id, "ASSIGN", actor_id, _now(),
+                                       f"Assigned from {previous} to {analyst_id}")
+        return {"complaint_id": complaint_id, "previous_analyst_id": previous,
+                "assigned_analyst_id": analyst_id, "audit_id": audit_id}
+
+    def update_balance(self, account_id, amount, reason, role, actor_id=None):
+        """PATCH: adjust a balance by an amount (positive = credit, negative = debit).
+        Supervisor only. Records a transaction and an audit row, all in one transaction."""
+        _require_role(role, {Role.SUPERVISOR.value}, "adjust a balance")
+        amount = Decimal(str(amount))
+        if amount == 0:
+            raise ValidationError("amount must not be zero.")
+        if len(reason.strip()) < 5:
+            raise ValidationError("reason must be at least 5 characters.")
+        if needs_approval(abs(amount)):                       # same CAD 1,000 rule as compensation
+            raise ApprovalRequired("Balance adjustments above CAD 1000 need an approved request.")
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            account = repos.accounts.get_by_id(account_id)
+            if account is None:
+                raise NotFound(f"Account {account_id} not found.")
+            before = Decimal(str(account["current_balance"]))
+            after = before + amount
+            transaction_id = repos.transactions.next_id()
+            repos.transactions.add(transaction_id, account_id, "CREDIT" if amount > 0 else "DEBIT",
+                                   float(abs(amount)), _now(), float(before), float(after),
+                                   f"Manual adjustment: {reason}")
+            repos.accounts.update_balance(account_id, float(after))
+            audit_id = repos.audit.add("ACCOUNT", account_id, "BALANCE_ADJUST", actor_id, _now(),
+                                       f"{amount:+} CAD ({transaction_id}): {reason}")
+        return {"account_id": account_id, "previous_balance": float(before), "current_balance": float(after),
+                "transaction_id": transaction_id, "audit_id": audit_id}
+
+    def reverse_fee(self, fee_id, reason, role, actor_id=None):
+        """PATCH: refund a fee to its account. Supervisor only; a fee can be reversed once."""
+        _require_role(role, {Role.SUPERVISOR.value}, "reverse a fee")
+        if len(reason.strip()) < 5:
+            raise ValidationError("reason must be at least 5 characters.")
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            fee = repos.fees.get_by_id(fee_id)
+            if fee is None:
+                raise NotFound(f"Fee {fee_id} not found.")
+            if fee["reversed_flag"]:
+                raise InvalidTransition(f"Fee {fee_id} has already been reversed.")
+            account = repos.accounts.get_by_id(fee["account_id"])
+            amount = Decimal(str(fee["amount"]))
+            before = Decimal(str(account["current_balance"]))
+            after = before + amount
+            transaction_id = repos.transactions.next_id()
+            repos.transactions.add(transaction_id, fee["account_id"], "CREDIT", float(amount), _now(),
+                                   float(before), float(after), f"Fee reversal {fee_id}: {reason}")
+            repos.accounts.update_balance(fee["account_id"], float(after))
+            repos.fees.mark_reversed(fee_id)
+            audit_id = repos.audit.add("FEE", fee_id, "REVERSE", actor_id, _now(),
+                                       f"Refunded {amount} CAD to {fee['account_id']} ({transaction_id}): {reason}")
+        return {"fee_id": fee_id, "account_id": fee["account_id"], "amount_refunded": float(amount),
+                "current_balance": float(after), "transaction_id": transaction_id, "audit_id": audit_id}
+
+    def delete_complaint(self, complaint_id, reason, role, actor_id=None):
+        """DELETE (soft): mark the complaint Deleted. The row, its history and audit trail stay.
+        Supervisor only."""
+        _require_role(role, {Role.SUPERVISOR.value}, "delete a complaint")
+        if len(reason.strip()) < 5:
+            raise ValidationError("reason must be at least 5 characters.")
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            complaint = repos.complaints.get_by_id(complaint_id)
+            if complaint is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            current = complaint["status"]
+            if current == ComplaintStatus.DELETED.value:
+                raise InvalidTransition(f"Complaint {complaint_id} is already deleted.")
+            repos.complaints.update_status(complaint_id, ComplaintStatus.DELETED.value)
+            history_id = repos.history.add(complaint_id, current, ComplaintStatus.DELETED.value, _now(), actor_id)
+            audit_id = repos.audit.add("COMPLAINT", complaint_id, "DELETE", actor_id, _now(),
+                                       f"Soft deleted: {reason}")
+        return {"complaint_id": complaint_id, "previous_status": current,
+                "status": ComplaintStatus.DELETED.value,
+                "audit_event_id": audit_event_id_for(history_id), "audit_id": audit_id}
 
 def _v(value):
     """Enum member or plain string -> plain string.""" 
-    return getattr(value, "value", value) 
+    return getattr(value, "value", value)
+
+
+def _now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _require_role(role, allowed, action):
+    """Raise FORBIDDEN_ROLE unless role is one of allowed."""
+    if _v(role) not in allowed:
+        raise ForbiddenRole(f"Role {_v(role)} cannot {action}.")
+
+
+def _is_finished(status):
+    """Closed or deleted complaints can't be edited or assigned (any spelling of closed)."""
+    return str(status).strip().upper() in {"CLOSED", "DELETED"}

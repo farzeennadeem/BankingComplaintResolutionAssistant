@@ -11,5 +11,5 @@ langchain-google-genai
 fastapi
 uvicorn
 
-mcp
+mcp<2
 langchain-mcp-adapters
