@@ -49,8 +49,23 @@ APPROVAL_THRESHOLD_CAD = Decimal("1000.00")  # complaints over this amount requi
 
 
 
+# Older rows in bank.db use upper-case spellings. Translate them before any rule checks a status,
+# so the database never has to change. Statuses already spelled correctly pass through unchanged.
+LEGACY_STATUS = {
+    "OPEN": ComplaintStatus.OPEN.value,
+    "IN_PROGRESS": ComplaintStatus.IN_REVIEW.value,
+    "UNDER_REVIEW": ComplaintStatus.IN_REVIEW.value,
+    "CLOSED": ComplaintStatus.CLOSED.value,
+}
+
+
+def normalise_status(status):
+    """'OPEN' -> 'Open', 'IN_PROGRESS' -> 'In Review'; anything else is returned as it is."""
+    return LEGACY_STATUS.get(status, status)
+
+
 def transition_problem(current, target, role):  #returns None if transition is allowed
-    key = (ComplaintStatus(current), ComplaintStatus(target))
+    key = (ComplaintStatus(normalise_status(current)), ComplaintStatus(normalise_status(target)))
     if key not in ALLOWED_TRANSITIONS:
         return "INVALID_TRANSITION"
     if Role(role) not in ALLOWED_TRANSITIONS[key]:

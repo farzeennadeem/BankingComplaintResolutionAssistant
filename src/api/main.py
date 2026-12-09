@@ -14,13 +14,15 @@ from contextlib import asynccontextmanager
 from src.agents.customer_agent import build_agent
 from src.agents.mcp_client import client
 from src.agents.policy_agent import build_policy_agent
+from src.agents.investigation_agent import build_investigation_agent
+from src.agents.workflow import build_workflow
 
 from src.api.errors import install_error_handlers, internal_error
 from src.logging_config import configure_logging, get_logger
 from src.config import get_settings 
 from src.data.database_manager import DatabaseManager 
 from src.services.complaint_service import ComplaintService
-from src.api.routers import accounts, agent, complaints, customers, fees, health, policy
+from src.api.routers import accounts, agent, complaints, customers, fees, health, policy, workflow
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -29,6 +31,8 @@ async def lifespan(app: FastAPI):
     policy_tools = await client.get_tools(server_name="policy")         # only policy server tools
     app.state.customer_agent = build_agent(complaint_tools)
     app.state.policy_agent = build_policy_agent(policy_tools)
+    investigation_agent = build_investigation_agent(complaint_tools + policy_tools)  # it filters to read-only itself
+    app.state.workflow = build_workflow(investigation_agent)
     yield
 
 def create_app(db=None, service=None, retrieval=None): 
@@ -46,6 +50,7 @@ def create_app(db=None, service=None, retrieval=None):
     app.include_router(agent.router)
     app.include_router(accounts.router)
     app.include_router(fees.router)
+    app.include_router(workflow.router)
 
     # Add middleware for correlation and logging
     @app.middleware("http")

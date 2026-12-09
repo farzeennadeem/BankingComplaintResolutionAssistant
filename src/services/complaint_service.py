@@ -21,7 +21,7 @@ from src.data.customer_repository import CustomerRepository
 from src.data.history_repository import HistoryRepository 
 from src.data.service_request_repository import ServiceRequestRepository 
 from src.domain.errors import ApprovalRequired, ForbiddenRole, InvalidTransition, NotFound, ValidationError
-from src.domain.models import CLOSABLE, ComplaintStatus, Role, needs_approval, transition_problem 
+from src.domain.models import CLOSABLE, ComplaintStatus, Role, needs_approval, normalise_status, transition_problem 
 
 @dataclass 
 class Repositories: 
@@ -121,7 +121,7 @@ class ComplaintService:
                 raise NotFound(f"Complaint {complaint_id} not found.")
             current = complaint["status"]
 
-            if ComplaintStatus(current) not in CLOSABLE:
+            if ComplaintStatus(normalise_status(current)) not in CLOSABLE:
                  raise InvalidTransition(f"A complaint in status {current} cannot be closed.")
             if needs_approval(compensation_cad):
                 raise ApprovalRequired(f"Compensation above CAD 1000 needs an approved request.")

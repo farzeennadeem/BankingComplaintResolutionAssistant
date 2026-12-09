@@ -1,3 +1,16 @@
+"""
+Complaints MCP Server.
+
+# Terminal 1: complaints server (port 8001)
+python -m src.mcp_servers.complaints_server
+
+# Terminal 2: policy server (port 8002)
+python -m src.mcp_servers.policy_server
+
+# Terminal 3: the FastAPI app (port 8000), start this last
+uvicorn src.api.main:app --reload
+"""
+
 from mcp.server.fastmcp import FastMCP
 from src.data.database_manager import DatabaseManager
 from src.services.complaint_service import ComplaintService
