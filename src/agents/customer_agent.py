@@ -76,7 +76,7 @@ def make_action_node(agent):
         try:
             result = await agent.ainvoke(
                 {"messages": [{"role": "user", "content": instruction}]},
-                config={"configurable": {"thread_id": f"action-{uuid.uuid4()}"},   # fresh thread: no old chat mixed into action
+                config={"configurable": {"thread_id": f"action-{uuid.uuid4()}"},
                         "recursion_limit": 10},
             )
         except Exception as e:
@@ -87,7 +87,7 @@ def make_action_node(agent):
         if not calls:
             return _action_result("failed_safe", error=f"ACTION_NOT_TAKEN: {expected_tool} was never called")
         output = _text(calls[-1].content)
-        if '"error"' in output:                                # the tool refused (e.g. INVALID_TRANSITION)
+        if '"error"' in output:
             return _action_result("action_failed", {"tool": expected_tool, "result": output})
         return _action_result("done", {"tool": expected_tool, "result": output})
 

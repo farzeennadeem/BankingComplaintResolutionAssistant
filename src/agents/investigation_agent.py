@@ -1,5 +1,5 @@
 """
-Investigation agent (LLM): gathers evidence and policy, then recommends ONE action with citations.
+Investigation agent (LLM)
 Read-only: it can look things up but cannot change anything
 """
 import json
@@ -55,11 +55,11 @@ def build_investigation_agent(tools):
     )
 
 def make_investigation_node(agent):
-    """Wrap the agent as a workflow step (the agent is built once in lifespan and passed in)"""
-    async def investigation_node(state): #can wait for agent's model and tool calls without blocking other async steps
+    """Wrap the agent as a workflow step"""
+    async def investigation_node(state):
         attempts = state.get("attempts", 0) + 1
         try:        #runs investigation agent
-            result = await agent.ainvoke(       #await means this step can pause while the agent calls tools over HTTP
+            result = await agent.ainvoke(
                 {"messages": [{"role": "user", "content": _brief(state)}]},
                 config={"recursion_limit": 20},  #loop prevention
             )
@@ -94,12 +94,12 @@ def _brief(state):
 
 
 def _policy_refs(messages):
-    """Every evidence_ref that search_policy actually returned in this run (the check compares against these)"""
+    """Every evidence_ref that search_policy actually returned in this run"""
     refs = []
     for m in messages:
         if m.type == "tool" and m.name == "search_policy":
             content = m.content
-            if isinstance(content, list):  # MCP results can come back as a list of text blocks
+            if isinstance(content, list):
                 content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
             refs += re.findall(r'"evidence_ref":\s*"([^"]+)"', str(content))
     return sorted(set(refs))

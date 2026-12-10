@@ -16,9 +16,9 @@ from src.agents.grounding_check import grounding_check_node
 from src.agents.approval import approval_node
 from src.agents.customer_agent import make_action_node
 
-MAX_ATTEMPTS = 2 # investigation can be retried at most this many times (infinite loop prevention)
+MAX_ATTEMPTS = 2 #infinite loop prevention
 
-class CaseFile(TypedDict, total=False):    #shared states, total=False means fields can be missing until a step fills them in
+class CaseFile(TypedDict, total=False):    #shared states
     #filled in when workflow starts
     complaint_id: str
     requested_by: str   #employee_id
@@ -36,8 +36,8 @@ class CaseFile(TypedDict, total=False):    #shared states, total=False means fie
 
     #filled by grounding_check.py
     check_passed: bool
-    check_problems: list    #e.g. ["KB-009#c001 was never returned by a tool"]
-    needs_approval: bool    #is recommended action sensitive?
+    check_problems: list
+    needs_approval: bool
 
     #filled by human approval step
     approval: Optional[str]
@@ -46,41 +46,41 @@ class CaseFile(TypedDict, total=False):    #shared states, total=False means fie
     action_result: dict
 
     # traceability
-    last_step: str                     #which step just finished (the supervisor reads this)
+    last_step: str
     outcome: str                       #final result: done / needs_info / rejected / failed_safe
-    error: Optional[str]               #set if a step failed
+    error: Optional[str]
     trace: Annotated[list, operator.add]   #every step adds an entry, never replaced
 
 
 def supervisor(state: CaseFile) -> str:
     """Read the case file and return the name of the next step (or END)."""
-    if state.get("error"):      # any step failed -> stop safely
+    if state.get("error"):
         return END
 
     last = state.get("last_step")
 
     if last == "intake":
-        return END if state.get("missing_info") else "investigation" #investigation is where LLM READS facts and policy search to produce a cited recommendation for review
+        return END if state.get("missing_info") else "investigation"
 
-    if last == "investigation":     #every recommendation gets checked before anything else happens to it
+    if last == "investigation":
         return "check"
 
     if last == "check":
         if not state.get("check_passed"):
             if state.get("attempts", 0) < MAX_ATTEMPTS:
-                return "investigation"           #try again
-            return END                           #gave up after MAX_ATTEMPTS
-        return "approval" if state.get("needs_approval") else "action" #routed to approval if sensitive, otherwise straight to action
+                return "investigation"           
+            return END                           
+        return "approval" if state.get("needs_approval") else "action"
 
     if last == "approval":
         return "action" if state.get("approval") == "approved" else END
 
-    return END   #after "action", or anything unexpected
+    return END
 
 
 def build_workflow(investigation_agent, action_agent):
     """Put the steps into a LangGraph graph. Called once at startup (lifespan)."""
-    graph = StateGraph(CaseFile)             #creates empty graph and tells it the shape of case file that moves between steps
+    graph = StateGraph(CaseFile)
 
     # nodes
     graph.add_node("intake", intake_node)
@@ -90,19 +90,19 @@ def build_workflow(investigation_agent, action_agent):
     graph.add_node("action", make_action_node(action_agent))
 
     # edges
-    graph.add_edge(START, "intake")                    # every case starts at intake
-    graph.add_conditional_edges("intake", supervisor, ["investigation", END])   # supervisor decides
+    graph.add_edge(START, "intake")
+    graph.add_conditional_edges("intake", supervisor, ["investigation", END])
     graph.add_conditional_edges("investigation", supervisor, ["check", END])
     graph.add_conditional_edges("check", supervisor, {
-        "investigation": "investigation",   # check failed -> try again (max 2)
-        "approval": "approval",             # sensitive -> pause for a supervisor
+        "investigation": "investigation", 
+        "approval": "approval",             
         "action": "action",
         END: END,
     })
     graph.add_conditional_edges("approval", supervisor, {
     "action": "action",
-    END: END,                           # rejected -> the case ends
+    END: END,                           
     })
     graph.add_edge("action", END)
 
-    return graph.compile(checkpointer=InMemorySaver())  # saves the case file after every step
+    return graph.compile(checkpointer=InMemorySaver())

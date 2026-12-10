@@ -1,9 +1,5 @@
 """
 Grounding check (no LLM)
-
-Checks the investigation agent's recommendation before anyone acts on it:
-every citation must be real, and the IDs and amounts must make sense.
-Also decides whether the action is sensitive and needs a supervisor's approval.
 """
 
 import re
@@ -12,13 +8,13 @@ from datetime import datetime, timezone
 SENSITIVE_ACTIONS = {"reverse_fee", "adjust_balance", "escalate"}   # money or escalation
 
 def grounding_check_node(state):
-    """Workflow step: fills in check_passed, check_problems and needs_approval"""
+    """Workflow step"""
     rec = state.get("recommendation") or {}
     action = rec.get("action")
     seen = set(state.get("policy_refs_seen") or [])
     problems = []
 
-    # 1. Grounding: every citation must have come from search_policy in this run
+    # 1. Grounding
     citations = rec.get("citations") or []
     if action != "no_action" and not citations:
         problems.append("no policy was cited for recommended action")
@@ -26,7 +22,7 @@ def grounding_check_node(state):
         if ref not in seen:             #made up
             problems.append(f"{ref} was never returned by search policy")
 
-    # 2. target ID and amount must fit the action
+    # 2. target ID and amount
     target = rec.get("target_id")
     if action in ("close_complaint", "escalate", "update_complaint") and target != state["complaint_id"]:
         problems.append(f"{action} must target {state['complaint_id']}, not {target}")
@@ -34,8 +30,8 @@ def grounding_check_node(state):
     if action == "adjust_balance":
         own_accounts = [a["account_id"] for a in (state.get("evidence") or {}).get("accounts", [])]
         if target not in own_accounts:
-            problems.append(f"{target} is not one of this customer's accounts")     #never move money on someone else's account
-        if not rec.get("amount"):               #none or 0
+            problems.append(f"{target} is not one of this customer's accounts")
+        if not rec.get("amount"):
             problems.append("adjust_balance needs a non-zero amount")
 
     if action == "reverse_fee" and not re.fullmatch(r"FEE\d{3}", target or ""):
@@ -56,7 +52,7 @@ def grounding_check_node(state):
     if passed:
         outcome = "awaiting_approval" if needs_approval else "ready_to_act"
     else:
-        outcome = "failed_check"        #overwritten if a retry passes
+        outcome = "failed_check"
 
     return {
         "check_passed": passed,

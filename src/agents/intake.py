@@ -1,7 +1,5 @@
-"""Intake step (no LLM)
-
-Loads the complaint and its evidence, checks nothing essential is missing,
-and works out urgency with the spec's fixed rules (BR-001 to BR-005).
+"""
+Intake step (no LLM)
 """
 
 import re
@@ -11,7 +9,7 @@ from src.data.database_manager import DatabaseManager
 from src.domain.errors import DomainError
 from src.services.complaint_service import ComplaintService
 
-service = ComplaintService(DatabaseManager())       #calls service directly, no MCP needed
+service = ComplaintService(DatabaseManager())
 
 CRITICAL_WORDS = ["safety", "takeover", "taken over", "hacked", "locked out",
                   "can't access", "cannot access", "unable to access", "repeated unauthorised",
@@ -39,7 +37,7 @@ def work_out_urgency(text, amount):
     return "Needs review" if fraud else "Standard"
 
 def intake_node(state):
-    """Workflow step: fills in complaint, evidence, missing_info and urgency"""
+    """Workflow step"""
     complaint_id = state["complaint_id"]
     try:
         complaint = service.get_complaint(complaint_id)
@@ -54,7 +52,7 @@ def intake_node(state):
         return _failed(f"DEPENDENCY_UNAVAILABLE: {type(e).__name__}")
 
     text = complaint.get("complaint_text") or ""
-    missing = []                                 #BR-005: never guess what is missing
+    missing = []
     if not complaint.get("account_id"):
         missing.append("which account is affected")
     if not text.strip():
@@ -66,7 +64,7 @@ def intake_node(state):
     result = {
         "complaint": {k: complaint.get(k) for k in
                       ("complaint_id", "customer_id", "account_id", "category",
-                       "status", "priority", "complaint_text")},    # safe fields only, no email, phone, balance etc since LLM does not need to see this
+                       "status", "priority", "complaint_text")},
         "evidence": {
             "customer": {k: customer[k] for k in ("customer_id", "first_name", "last_name", "segment")},
             "accounts": [{k: a[k] for k in ("account_id", "account_type", "status")} for a in accounts],
@@ -75,12 +73,12 @@ def intake_node(state):
         },
         "missing_info": missing,
         "urgency": urgency,
-        "attempts": 0,        # a fresh investigation starts at attempt 0, case is saved under complaint_id so LG can resume it later if needed and attempts would carry over
+        "attempts": 0, 
         "last_step": "intake",
         "trace": [_trace("ok" if not missing else "needs_info",
                          urgency=urgency, missing=missing)],
     }
-    if missing: #if NOT empty
+    if missing:
         result["outcome"] = "needs_info"
     return result
 
