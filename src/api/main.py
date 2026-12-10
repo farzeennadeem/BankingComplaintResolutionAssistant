@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     app.state.customer_agent = build_agent(complaint_tools)
     app.state.policy_agent = build_policy_agent(policy_tools)
     investigation_agent = build_investigation_agent(complaint_tools + policy_tools)  # it filters to read-only itself
-    app.state.workflow = build_workflow(investigation_agent)
+    app.state.workflow = build_workflow(investigation_agent, app.state.customer_agent)
     yield
 
 def create_app(db=None, service=None, retrieval=None): 

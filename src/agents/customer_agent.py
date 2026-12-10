@@ -1,5 +1,7 @@
 """Customer agent: model + memory + tools from the MCP server, put together by LangChain."""
 import os
+import uuid
+from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
@@ -41,3 +43,68 @@ async def ask_customer_agent(agent, message: str, thread_id: str) -> str:
         config={"configurable": {"thread_id": thread_id}},  # which conversation to load/save
     )
     return result["messages"][-1].text  #'-1' means last (latest) message in the thread list
+
+# which complaints-server tool carries out each recommended action
+TOOL_FOR_ACTION = {
+    "reverse_fee": "reverse_fee",
+    "adjust_balance": "update_account_balance",
+    "close_complaint": "close_complaint",
+    "escalate": "change_status",
+    "update_complaint": "update_complaint",
+}
+
+def make_action_node(agent):
+    """Wrap the complaint agent as the workflow's action step."""
+
+    async def action_node(state):
+        rec = state.get("recommendation") or {}
+        action = rec.get("action")
+
+        if action in (None, "no_action"):                      # nothing to carry out
+            return _action_result("done", {"note": "no action recommended"})
+
+        expected_tool = TOOL_FOR_ACTION[action]
+        role = "Supervisor" if state.get("approval") == "approved" else "Analyst"   # TEMPORARY until JWT
+        instruction = (
+            f"Carry out exactly this approved action for complaint {state['complaint_id']} "
+            f"using the {expected_tool} tool, with role={role}. "
+            f"Action: {action}. Target: {rec.get('target_id')}. Amount: {rec.get('amount')}. "
+            f"Reason: {rec.get('reason')} "
+            "Do not change any value and do not take any other action. "
+            "If action is escalate, set target_status to Escalated. Report the tool's result."
+        )
+        try:
+            result = await agent.ainvoke(
+                {"messages": [{"role": "user", "content": instruction}]},
+                config={"configurable": {"thread_id": f"action-{uuid.uuid4()}"},   # fresh thread: no old chat mixed into action
+                        "recursion_limit": 10},
+            )
+        except Exception as e:
+            return _action_result("failed_safe", error=f"ACTION_FAILED: {type(e).__name__}")
+
+        # code checks the agent did what it was told
+        calls = [m for m in result["messages"] if m.type == "tool" and m.name == expected_tool]
+        if not calls:
+            return _action_result("failed_safe", error=f"ACTION_NOT_TAKEN: {expected_tool} was never called")
+        output = _text(calls[-1].content)
+        if '"error"' in output:                                # the tool refused (e.g. INVALID_TRANSITION)
+            return _action_result("action_failed", {"tool": expected_tool, "result": output})
+        return _action_result("done", {"tool": expected_tool, "result": output})
+
+    return action_node
+
+
+def _text(content):
+    """MCP tool results can be a list of text blocks; join them into one string."""
+    if isinstance(content, list):
+        return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return str(content)
+
+
+def _action_result(outcome, action_result=None, error=None):
+    update = {"outcome": outcome, "action_result": action_result or {}, "last_step": "action",
+              "trace": [{"step": "action", "result": outcome, "detail": action_result, "error": error,
+                         "at": datetime.now(timezone.utc).isoformat()}]}
+    if error:
+        update["error"] = error
+    return update

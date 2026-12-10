@@ -51,7 +51,7 @@ def build_investigation_agent(tools):
         model=model,
         tools=allowed,
         system_prompt=SYSTEM_PROMPT,
-        response_format=Recommendation,  # forces the answer into the Recommendation shape
+        response_format=Recommendation,  #forces answer into the Recommendation shape
     )
 
 def make_investigation_node(agent):
@@ -61,7 +61,7 @@ def make_investigation_node(agent):
         try:        #runs investigation agent
             result = await agent.ainvoke(       #await means this step can pause while the agent calls tools over HTTP
                 {"messages": [{"role": "user", "content": _brief(state)}]},
-                config={"recursion_limit": 20},  # caps the agent's own tool loop
+                config={"recursion_limit": 20},  #loop prevention
             )
         except Exception as e:  # Gemini or a tool failed, or the loop ran too long
             error = f"INVESTIGATION_FAILED: {type(e).__name__}"
