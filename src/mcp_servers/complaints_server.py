@@ -110,9 +110,17 @@ def get_account_balance(account_id: str) -> dict:
     except DomainError as e:
         return {"error": e.code, "message": e.message}
 
+@mcp.tool()
+def calc_risk_score(customer_id: str) -> dict:
+    """Get an customer's risk score based on balance"""
+    try:
+        return service.calc_risk_score(customer_id)
+    except DomainError as e:
+        return {"error": e.code, "message": e.message}
 
-# ---------- Sprint 3 tools ----------
-# NOTE: role is a temporary tool argument until JWT is added; then it comes from the verified token.
+
+# Sprint 3 tools
+# role is temporary tool argument until JWT is added, then it comes from the verified token.
 
 @mcp.tool()
 def get_account_transactions(account_id: str, limit: int = 20) -> dict:

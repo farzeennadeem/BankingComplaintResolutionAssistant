@@ -160,7 +160,7 @@ class ComplaintService:
         return {"account_id": account["account_id"], "account_type": account["account_type"],
                 "status": account["status"], "current_balance": float(account["current_balance"])}
 
-    # ---------- Sprint 3: new operations ----------
+    # Sprint 3: new operations
 
     def get_transactions(self, account_id, limit=20):
         with self.db.transaction() as conn:
@@ -287,6 +287,7 @@ class ComplaintService:
         return {"complaint_id": complaint_id, "previous_status": current,
                 "status": ComplaintStatus.DELETED.value,
                 "audit_event_id": audit_event_id_for(history_id), "audit_id": audit_id}
+
 
 def _v(value):
     """Enum member or plain string -> plain string.""" 

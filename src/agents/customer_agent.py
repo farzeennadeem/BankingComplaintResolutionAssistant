@@ -95,7 +95,7 @@ def make_action_node(agent):
 
 
 def _text(content):
-    """MCP tool results can be a list of text blocks; join them into one string."""
+    """MCP tool results can be a list of text blocks; join them into one string"""
     if isinstance(content, list):
         return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
     return str(content)

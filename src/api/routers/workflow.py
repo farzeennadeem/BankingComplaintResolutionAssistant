@@ -12,7 +12,7 @@ router = APIRouter(prefix="/workflow", tags=["Workflow"])
 
 
 class InvestigateRequest(BaseModel):
-    complaint_id: str                      # the only input: the user never sees a thread_id
+    complaint_id: str                      #the only input, user never sees a thread_id
 
 
 @router.post("/investigate")

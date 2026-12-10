@@ -1,7 +1,5 @@
-"""Complaint investigation workflow (LangGraph)
-
-Supervisor architecture: the steps never call each other. After every step,
-the supervisor reads the case file and decides which step runs next.
+"""
+Complaint investigation workflow (LangGraph)
 """
 
 import operator
