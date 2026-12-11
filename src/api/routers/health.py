@@ -4,6 +4,9 @@ ready = the process can do real work (the database answers SELECT 1)."""
 from fastapi import APIRouter, Request
 from sqlalchemy import text
 
+from fastapi import Depends
+from src.api.auth import get_current_user, get_staff_user
+
 router = APIRouter(prefix="/health", tags=["Health"]) 
 
 @router.get("/live") # we assign functions to URLs to start creating operations for our app

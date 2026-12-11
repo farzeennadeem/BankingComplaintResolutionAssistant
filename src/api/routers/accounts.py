@@ -1,10 +1,11 @@
 """Account routes. Each route only calls the service."""
-from typing import Literal, Optional
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Query, Request
 
-from src.api.schemas import (AccountBalance, AccountTransactions, BalanceUpdateRequest,
-                             BalanceUpdateResult)
+from src.api.schemas import (AccountBalance, AccountTransactions, BalanceUpdateRequest, BalanceUpdateResult)
+
+from fastapi import Depends
+from src.api.auth import get_current_user, get_staff_user
 
 router = APIRouter(prefix="/accounts", tags=["Accounts"])
 
@@ -22,7 +23,6 @@ def get_transactions(account_id: str, request: Request,
 
 @router.patch("/{account_id}/balance", response_model=BalanceUpdateResult)
 def update_balance(account_id: str, body: BalanceUpdateRequest, request: Request,
-                   x_actor_role: Literal["Analyst", "Supervisor"] = Header(),
-                   x_actor_id: Optional[str] = Header(default=None)):
+                   user: dict = Depends(get_staff_user)):
     return request.app.state.service.update_balance(
-        account_id, body.amount, body.reason, role=x_actor_role, actor_id=x_actor_id)
+        account_id, body.amount, body.reason, role=user["role"], actor_id=user["user_id"])

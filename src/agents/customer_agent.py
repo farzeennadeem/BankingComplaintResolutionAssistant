@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.runtime import get_runtime
 
 load_dotenv()
 
@@ -16,6 +17,10 @@ model = ChatGoogleGenerativeAI(  # creates LLM to generate responses
 )
 
 checkpointer = InMemorySaver()  # short-term conversation memory
+
+# tools the customer agent may use when the supervisor asks it for facts
+CUSTOMER_READ_TOOLS = {"get_customer", "get_customer_accounts", "get_customer_complaints",
+                       "get_complaint", "get_account_balance", "get_account_transactions"}
 
 SYSTEM_PROMPT = (
     "You help bank complaint analysts and supervisors investigate and manage complaints, "
@@ -37,12 +42,13 @@ def build_agent(tools):         #agent can't be built when the file is imported 
         system_prompt=SYSTEM_PROMPT,
     )
 
-async def ask_customer_agent(agent, message: str, thread_id: str) -> str:
-    result = await agent.ainvoke(  # async: MCP tools are called over HTTP
+async def ask_customer_agent(agent, message: str, thread_id: str, token: str) -> str:
+    result = await agent.ainvoke(
         {"messages": [{"role": "user", "content": message}]},
-        config={"configurable": {"thread_id": thread_id}},  # which conversation to load/save
+        config={"configurable": {"thread_id": thread_id}},
+        context={"token": token},                       # travels with the call; the model never sees it
     )
-    return result["messages"][-1].text  #'-1' means last (latest) message in the thread list
+    return result["messages"][-1].text
 
 # which complaints-server tool carries out each recommended action
 TOOL_FOR_ACTION = {
@@ -64,10 +70,9 @@ def make_action_node(agent):
             return _action_result("done", {"note": "no action recommended"})
 
         expected_tool = TOOL_FOR_ACTION[action]
-        role = "Supervisor" if state.get("approval") == "approved" else "Analyst"   # TEMPORARY until JWT
         instruction = (
             f"Carry out exactly this approved action for complaint {state['complaint_id']} "
-            f"using the {expected_tool} tool, with role={role}. "
+            f"using the {expected_tool} tool. "
             f"Action: {action}. Target: {rec.get('target_id')}. Amount: {rec.get('amount')}. "
             f"Reason: {rec.get('reason')} "
             "Do not change any value and do not take any other action. "
@@ -78,6 +83,7 @@ def make_action_node(agent):
                 {"messages": [{"role": "user", "content": instruction}]},
                 config={"configurable": {"thread_id": f"action-{uuid.uuid4()}"},
                         "recursion_limit": 10},
+                context=get_runtime().context,          # the approving supervisor's token
             )
         except Exception as e:
             return _action_result("failed_safe", error=f"ACTION_FAILED: {type(e).__name__}")

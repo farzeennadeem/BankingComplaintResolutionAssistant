@@ -1,33 +1,31 @@
-import uuid
-from typing import Optional
-
-from fastapi import APIRouter, Request
+"""Chat routes: one conversation per logged-in user, so no thread_id is ever shown."""
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from src.agents.customer_agent import ask_customer_agent
 from src.agents.policy_agent import ask_policy_agent
+from src.api.auth import get_current_user, get_staff_user
 
 router = APIRouter(prefix="/agent", tags=["Agent"])
 
-class AgentRequest(BaseModel):      # what the caller sends
+
+class AgentRequest(BaseModel):      # what the caller sends: just the message
     message: str
-    thread_id: Optional[str] = None
 
 
-class AgentResponse(BaseModel):     # what we send back
+class AgentResponse(BaseModel):     # what we send back: just the reply
     reply: str
-    thread_id: str
+
 
 @router.post("/customers", response_model=AgentResponse)
-async def ask(body: AgentRequest, request: Request):
-    thread_id = body.thread_id or str(uuid.uuid4())
-    agent = request.app.state.customer_agent
-    reply = await ask_customer_agent(agent, body.message, thread_id)
-    return {"reply": reply, "thread_id": thread_id}
+async def ask(body: AgentRequest, request: Request, user: dict = Depends(get_current_user)):
+    thread_id = f"customers-{user['user_id']}"          # memory belongs to the logged-in user
+    reply = await ask_customer_agent(request.app.state.customer_agent, body.message, thread_id, user["token"])
+    return {"reply": reply}
+
 
 @router.post("/policy", response_model=AgentResponse)
-async def ask_policy(body: AgentRequest, request: Request):
-    thread_id = body.thread_id or str(uuid.uuid4())
-    agent = request.app.state.policy_agent                    # built once in lifespan
-    reply = await ask_policy_agent(agent, body.message, thread_id)
-    return {"reply": reply, "thread_id": thread_id}
+async def ask_policy(body: AgentRequest, request: Request, user: dict = Depends(get_staff_user)):
+    thread_id = f"policy-{user['user_id']}"             # staff only: policy is internal
+    reply = await ask_policy_agent(request.app.state.policy_agent, body.message, thread_id, user["token"])
+    return {"reply": reply}

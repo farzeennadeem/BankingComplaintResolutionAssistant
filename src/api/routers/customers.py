@@ -3,6 +3,9 @@ from fastapi import APIRouter, Request
 
 from src.api.schemas import Customer, CustomerAccounts, CustomerComplaints
 
+from fastapi import Depends
+from src.api.auth import get_current_user, get_staff_user
+
 router = APIRouter(prefix="/customers", tags=["Customers"])
 
 

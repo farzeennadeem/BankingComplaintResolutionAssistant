@@ -8,6 +8,9 @@ from langgraph.types import Command
 
 from src.domain.errors import ForbiddenRole, InvalidTransition
 
+from fastapi import Depends
+from src.api.auth import get_current_user, get_staff_user
+
 router = APIRouter(prefix="/workflow", tags=["Workflow"])
 
 
@@ -16,10 +19,10 @@ class InvestigateRequest(BaseModel):
 
 
 @router.post("/investigate")
-async def investigate(body: InvestigateRequest, request: Request):
+async def investigate(body: InvestigateRequest, request: Request, user: dict = Depends(get_staff_user)):
     workflow = request.app.state.workflow  # built once in lifespan
     config = {"configurable": {"thread_id": body.complaint_id}}   # the case is identified by its complaint ID
-    case = await workflow.ainvoke({"complaint_id": body.complaint_id}, config=config)
+    case = await workflow.ainvoke({"complaint_id": body.complaint_id}, config=config, context={"token": user["token"]})
     return {
         "complaint_id": body.complaint_id,
         "outcome": case.get("outcome", "recommendation_ready"),
@@ -38,9 +41,8 @@ class DecisionRequest(BaseModel):
 
 @router.post("/{complaint_id}/decision")
 async def decide(complaint_id: str, body: DecisionRequest, request: Request,
-                 x_actor_role: Literal["Analyst", "Supervisor"] = Header(),
-                 x_actor_id: Optional[str] = Header(default=None)):
-    if x_actor_role != "Supervisor":                         # only a supervisor decides (JWT replaces this header later)
+                 user: dict = Depends(get_staff_user)):
+    if user["role"] != "Supervisor":                         # only a supervisor decides
         raise ForbiddenRole("Only a Supervisor can approve or reject a fix.")
 
     workflow = request.app.state.workflow
@@ -49,8 +51,8 @@ async def decide(complaint_id: str, body: DecisionRequest, request: Request,
     if "approval" not in (paused.next or ()):                # not waiting at approval -> nothing to decide
         raise InvalidTransition(f"Complaint {complaint_id} is not waiting for approval.")
 
-    decision = {"approved": body.approved, "reason": body.reason, "decided_by": x_actor_id}
-    case = await workflow.ainvoke(Command(resume=decision), config=config)   # wake the graph up with the decision
+    decision = {"approved": body.approved, "reason": body.reason, "decided_by": user["user_id"]}
+    case = await workflow.ainvoke(Command(resume=decision), config=config, context={"token": user["token"]})      # the approver's token
     return {
         "complaint_id": complaint_id,
         "outcome": case.get("outcome"),
@@ -58,3 +60,12 @@ async def decide(complaint_id: str, body: DecisionRequest, request: Request,
         "action_result": case.get("action_result"),   # what the tool said (e.g. INVALID_TRANSITION)
         "error": case.get("error"),
     }
+
+@router.get("/{complaint_id}/trace")
+async def get_trace(complaint_id: str, request: Request, user: dict = Depends(get_staff_user)):
+    """Every step the case went through: who did what, in order"""
+    config = {"configurable": {"thread_id": complaint_id}}
+    snapshot = await request.app.state.workflow.aget_state(config)   # the saved case file
+    return {"complaint_id": complaint_id,
+            "outcome": snapshot.values.get("outcome"),
+            "trace": snapshot.values.get("trace", [])}

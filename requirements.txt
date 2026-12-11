@@ -13,3 +13,5 @@ uvicorn
 
 mcp<2
 langchain-mcp-adapters
+
+PyJWT

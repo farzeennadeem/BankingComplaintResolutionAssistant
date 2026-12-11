@@ -11,7 +11,8 @@ python -m src.mcp_servers.policy_server
 uvicorn src.api.main:app --reload
 """
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
+from src.mcp_servers.identity import staff_user
 
 from src.domain.errors import DomainError
 from src.services.policy_service import PolicyService
@@ -21,11 +22,12 @@ mcp = FastMCP("policy", port=8002) #separate port
 service = PolicyService() #same serive api router uses
 
 @mcp.tool()
-def search_policy(query: str, top_k: int = 5) -> dict:
+def search_policy(query: str, ctx: Context, top_k: int = 5) -> dict:
     """Search approved bank policy documents. Returns passages with an evidence_ref
     to cite and a score. Use for any question about rules, thresholds or procedures."""
     try:
-        return service.search(query, role="Analyst", top_k=top_k)  # Analyst until JWT is added
+        user = staff_user(ctx)                   # staff only: policy is internal (D3)
+        return service.search(query, role=user["role"], top_k=top_k)   # role decides which documents are visible
     except DomainError as e:
         return {"error": e.code, "message": e.message}
 

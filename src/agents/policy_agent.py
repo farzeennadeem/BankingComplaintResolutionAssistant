@@ -1,5 +1,6 @@
 """Policy agent: answers policy questions using only the policy MCP server's tool."""
 import os
+import re
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
@@ -29,9 +30,21 @@ def build_policy_agent(tools):
         system_prompt=SYSTEM_PROMPT,
     )
 
-async def ask_policy_agent(agent, message: str, thread_id: str) -> str:
+async def ask_policy_agent(agent, message: str, token: str,thread_id: str) -> str:
     result = await agent.ainvoke(
         {"messages": [{"role": "user", "content": message}]},
         config={"configurable": {"thread_id": thread_id}},
+        context={"token": token},                       
     )
     return result["messages"][-1].text
+
+def policy_refs(messages):
+    """Every evidence_ref that search_policy actually returned in this run."""
+    refs = []
+    for m in messages:
+        if m.type == "tool" and m.name == "search_policy":
+            content = m.content
+            if isinstance(content, list):          # MCP results can be a list of text blocks
+                content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+            refs += re.findall(r'"evidence_ref":\s*"([^"]+)"', str(content))
+    return sorted(set(refs))

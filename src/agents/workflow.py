@@ -9,7 +9,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from src.agents.intake import intake_node
-from src.agents.investigation_agent import make_investigation_node
+from src.agents.supervisor_agent import make_investigation_node
 from src.agents.grounding_check import grounding_check_node
 from src.agents.approval import approval_node
 from src.agents.customer_agent import make_action_node
@@ -50,7 +50,7 @@ class CaseFile(TypedDict, total=False):    #shared states
     trace: Annotated[list, operator.add]   #every step adds an entry, never replaced
 
 
-def supervisor(state: CaseFile) -> str:
+def route(state: CaseFile) -> str: 
     """Read the case file and return the name of the next step (or END)."""
     if state.get("error"):
         return END
@@ -76,28 +76,28 @@ def supervisor(state: CaseFile) -> str:
     return END
 
 
-def build_workflow(investigation_agent, action_agent):
+def build_workflow(supervisor_agent, action_agent):
     """Put the steps into a LangGraph graph. Called once at startup (lifespan)."""
     graph = StateGraph(CaseFile)
 
     # nodes
     graph.add_node("intake", intake_node)
-    graph.add_node("investigation", make_investigation_node(investigation_agent))
+    graph.add_node("investigation", make_investigation_node(supervisor_agent))
     graph.add_node("check", grounding_check_node)
     graph.add_node("approval", approval_node)
     graph.add_node("action", make_action_node(action_agent))
 
     # edges
     graph.add_edge(START, "intake")
-    graph.add_conditional_edges("intake", supervisor, ["investigation", END])
-    graph.add_conditional_edges("investigation", supervisor, ["check", END])
-    graph.add_conditional_edges("check", supervisor, {
+    graph.add_conditional_edges("intake", route, ["investigation", END])
+    graph.add_conditional_edges("investigation", route, ["check", END])
+    graph.add_conditional_edges("check", route, {
         "investigation": "investigation", 
         "approval": "approval",             
         "action": "action",
         END: END,
     })
-    graph.add_conditional_edges("approval", supervisor, {
+    graph.add_conditional_edges("approval", route, {
     "action": "action",
     END: END,                           
     })

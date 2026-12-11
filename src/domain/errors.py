@@ -39,3 +39,7 @@ class DependencyUnavailable(DomainError):  # e.g. the vector index or Gemini can
     code = "DEPENDENCY_UNAVAILABLE"
     http_status = 503
     retryable = True
+
+class Unauthorized(DomainError):       # missing, invalid or expired token
+    code = "UNAUTHORIZED"
+    http_status = 401
