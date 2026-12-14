@@ -1,4 +1,4 @@
-"""Who is calling an MCP tool: read from the Authorization header the client forwards."""
+"""Who is calling an MCP tool: read from the Authorisation header the client forwards."""
 import jwt
 from mcp.server.fastmcp import Context
 

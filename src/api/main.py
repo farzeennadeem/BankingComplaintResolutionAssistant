@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 
 from contextlib import asynccontextmanager
 
-from src.agents.customer_agent import build_agent, CUSTOMER_READ_TOOLS
+from src.agents.customer_agent import build_agent, build_self_service_agent, CUSTOMER_READ_TOOLS
 from src.agents.mcp_client import client
 from src.agents.policy_agent import build_policy_agent
 from src.agents.supervisor_agent import build_supervisor_agent
@@ -29,7 +29,8 @@ async def lifespan(app: FastAPI):
     """Runs once at startup, before any request. MCP servers must already be running."""
     complaint_tools = await client.get_tools(server_name="complaints")   # only complaints server tools
     policy_tools = await client.get_tools(server_name="policy")          # only policy server tools
-    app.state.customer_agent = build_agent(complaint_tools)              # chat + action step (all tools)
+    app.state.customer_agent = build_agent(complaint_tools)              # staff chat + action step (all tools)
+    app.state.self_service_agent = build_self_service_agent(complaint_tools)   # customers' chat (own data + raise a complaint)
     app.state.policy_agent = build_policy_agent(policy_tools)
     customer_reader = build_agent([t for t in complaint_tools if t.name in CUSTOMER_READ_TOOLS])
     supervisor_agent = build_supervisor_agent(customer_reader, app.state.policy_agent)

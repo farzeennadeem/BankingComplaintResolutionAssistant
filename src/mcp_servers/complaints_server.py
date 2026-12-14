@@ -28,7 +28,7 @@ service = ComplaintService(DatabaseManager())
 def get_customer(customer_id: str, ctx: Context) -> dict:
     """Get a customer's name and segment. customer_id looks like CUS001."""
     try:
-        current_user(ctx)                        # must be logged in
+        service.check_access(current_user(ctx), customer_id=customer_id)   # customers: own data only
         c = service.get_customer(customer_id)
         return {"customer_id": c["customer_id"], "first_name": c["first_name"],
                 "last_name": c["last_name"], "segment": c["segment"]}
@@ -40,7 +40,7 @@ def get_customer(customer_id: str, ctx: Context) -> dict:
 def get_customer_accounts(customer_id: str, ctx: Context) -> dict:
     """List a customer's accounts (ID, type, status). customer_id looks like CUS001."""
     try:
-        current_user(ctx)                        # must be logged in
+        service.check_access(current_user(ctx), customer_id=customer_id)
         result = service.get_accounts(customer_id)
         accounts = [{"account_id": a["account_id"], "account_type": a["account_type"],
                      "status": a["status"]} for a in result["accounts"]]
@@ -53,7 +53,7 @@ def get_customer_accounts(customer_id: str, ctx: Context) -> dict:
 def get_customer_complaints(customer_id: str, ctx: Context) -> dict:
     """List all complaints for a customer. customer_id looks like CUS001."""
     try:
-        current_user(ctx)                        # must be logged in
+        service.check_access(current_user(ctx), customer_id=customer_id)
         return service.get_customer_complaints(customer_id)
     except DomainError as e:
         return {"error": e.code, "message": e.message}
@@ -62,7 +62,7 @@ def get_customer_complaints(customer_id: str, ctx: Context) -> dict:
 def get_complaint(complaint_id: str, ctx: Context) -> dict:
     """...docstring unchanged..."""
     try:
-        current_user(ctx)                        # must be logged in
+        service.check_access(current_user(ctx), complaint_id=complaint_id)   # customers: own complaints only
         return service.get_complaint(complaint_id)
     except DomainError as e:
         return {"error": e.code, "message": e.message}
@@ -79,7 +79,8 @@ def create_complaint(customer_id: str,
     """Create a new complaint for a customer. customer_id looks like CUS001, account_id like ACC001.
     complaint_text should describe the problem in the customer's words (at least 10 characters)."""
     try:
-        user = current_user(ctx)                 # any logged-in user can raise a complaint
+        user = current_user(ctx)                 # any logged-in user can raise a complaint...
+        service.check_access(user, customer_id=customer_id)   # ...but a customer only for themselves
         return service.create_complaint(customer_id, account_id, channel, category,
                                         complaint_text, priority, actor_id=user["user_id"])
     except DomainError as e:
@@ -114,7 +115,7 @@ def close_complaint(complaint_id: str,
 def get_account_balance(account_id: str, ctx: Context) -> dict:
     """Get an account's current balance, type and status. account_id looks like ACC001."""
     try:
-        current_user(ctx)                        # must be logged in
+        service.check_access(current_user(ctx), account_id=account_id)
         return service.get_account_balance(account_id)
     except DomainError as e:
         return {"error": e.code, "message": e.message}
@@ -126,7 +127,7 @@ def get_account_transactions(account_id: str, ctx: Context, limit: int = 20) -> 
     """List an account's recent transactions, newest first (type, amount, date, balance before/after).
     account_id looks like ACC001."""
     try:
-        current_user(ctx)                        # must be logged in
+        service.check_access(current_user(ctx), account_id=account_id)
         return service.get_transactions(account_id, limit)
     except DomainError as e:
         return {"error": e.code, "message": e.message}

@@ -58,6 +58,20 @@ class ComplaintService:
         self.repositories = repositories  # conn -> Repositories (tests pass fakes) 
         self.today = today 
 
+    def check_access(self, user, customer_id=None, complaint_id=None, account_id=None):
+        """Customers may only reach their own records (NFR-002); staff may reach any.
+        Give the record being asked for; its owner is looked up and compared with the user."""
+        if user["role"] != "Customer":
+            return
+        if complaint_id or account_id:
+            with self.db.transaction() as conn:
+                repos = self.repositories(conn)
+                record = (repos.complaints.get_by_id(complaint_id) if complaint_id
+                          else repos.accounts.get_by_id(account_id))
+            customer_id = record["customer_id"] if record else None
+        if customer_id != user["user_id"]:          # someone else's record (or one that doesn't exist)
+            raise ForbiddenRole("Customers can only access their own records.")
+
     def get_customer(self, customer_id): 
         with self.db.transaction() as conn: 
             customer = self.repositories(conn).customers.get_by_id(customer_id) 

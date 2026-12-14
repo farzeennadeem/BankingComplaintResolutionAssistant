@@ -18,13 +18,15 @@ router = APIRouter(prefix="/complaints", tags=["Complaints"])
 
 
 @router.get("/{complaint_id}", response_model=Complaint)
-def get_complaint(complaint_id: str, request: Request):
+def get_complaint(complaint_id: str, request: Request, user: dict = Depends(get_current_user)):
+    request.app.state.service.check_access(user, complaint_id=complaint_id)   # customers: own complaints only
     return request.app.state.service.get_complaint(complaint_id)
 
 
 @router.post("", response_model=CreateComplaintResult, status_code=201)
 def create_complaint(body: CreateComplaintRequest, request: Request,
                      user: dict = Depends(get_current_user)):      # customers can create too
+    request.app.state.service.check_access(user, customer_id=body.customer_id)   # ...but only for themselves
     return request.app.state.service.create_complaint(
         body.customer_id, body.account_id, body.channel, body.category,
         body.complaint_text, body.priority, actor_id=user["user_id"])

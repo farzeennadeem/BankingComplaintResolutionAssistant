@@ -42,6 +42,28 @@ def build_agent(tools):         #agent can't be built when the file is imported 
         system_prompt=SYSTEM_PROMPT,
     )
 
+# a logged-in customer's chatbot: only their own read tools + raising a complaint (least privilege)
+SELF_SERVICE_TOOLS = CUSTOMER_READ_TOOLS | {"create_complaint"}
+
+SELF_SERVICE_PROMPT = (
+    "You help a bank customer with their own accounts and complaints. "
+    "Their customer ID is given at the start of each message: only ever use that ID, never another customer's. "
+    "You can look up their details, accounts, balances, transactions and complaints, and raise a new complaint. "
+    "To raise a complaint, make sure you know which account it is about and what happened; ask if unsure. "
+    "Use the tools for every fact; never guess. You cannot change balances, reverse fees or close complaints: "
+    "if asked, explain that a member of staff will review their complaint.")
+
+
+def build_self_service_agent(tools):
+    """The customer-facing chatbot: same model and memory, but only the self-service tools."""
+    return create_agent(
+        model=model,
+        tools=[t for t in tools if t.name in SELF_SERVICE_TOOLS],
+        checkpointer=checkpointer,
+        system_prompt=SELF_SERVICE_PROMPT,
+    )
+
+
 async def ask_customer_agent(agent, message: str, thread_id: str, token: str) -> str:
     result = await agent.ainvoke(
         {"messages": [{"role": "user", "content": message}]},

@@ -20,7 +20,13 @@ class AgentResponse(BaseModel):     # what we send back: just the reply
 @router.post("/customers", response_model=AgentResponse)
 async def ask(body: AgentRequest, request: Request, user: dict = Depends(get_current_user)):
     thread_id = f"customers-{user['user_id']}"          # memory belongs to the logged-in user
-    reply = await ask_customer_agent(request.app.state.customer_agent, body.message, thread_id, user["token"])
+    if user["role"] == "Customer":                       # tools by role: customers get the self-service agent
+        agent = request.app.state.self_service_agent
+        message = f"(Logged-in customer: {user['user_id']}) {body.message}"
+    else:
+        agent = request.app.state.customer_agent
+        message = body.message
+    reply = await ask_customer_agent(agent, message, thread_id, user["token"])
     return {"reply": reply}
 
 
