@@ -1,0 +1,172 @@
+/* Colours used across the portal (FDM Group's palette), so each one is defined once */
+:root {
+  --dark: #1e1e1e;
+  --lime: #c5ff00;
+  --text: #1e1e1e;
+  --muted: #65615b;
+  --border: #dedad4;
+  --page: #f7f6f5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--page);
+}
+
+/* Keyboard focus: dark outline on light areas, white in the dark header */
+:focus-visible {
+  outline: 3px solid var(--dark);
+  outline-offset: 2px;
+}
+
+.header :focus-visible {
+  outline-color: white;
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding: 8px 28px;
+  color: white;
+  background: var(--dark);
+}
+
+.brand {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--lime);
+}
+
+.header nav {
+  display: flex;
+  gap: 8px;
+  margin-left: 32px;
+}
+
+.header nav a {
+  padding: 7px 16px;
+  color: white;
+  text-decoration: none;
+  border-radius: 20px;
+}
+
+.header nav a:hover {
+  background: #3a3a3a;
+}
+
+/* React Router adds "active" to the link for the current page */
+.header nav a.active {
+  font-weight: 600;
+  color: var(--lime);
+  background: #3a3a3a;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;   /* pushes this group to the right */
+}
+
+.switch {
+  padding: 7px 18px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--dark);
+  background: var(--lime);
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+/* Page */
+main {
+  padding: 24px 28px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+/* Choose who you are: centred in the space below the header */
+.choose {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 160px);
+  text-align: center;
+}
+
+.choose h1 {
+  font-size: 36px;
+}
+
+.choose label {
+  margin: 4px 0 24px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.choose select {
+  width: 100%;
+  max-width: 520px;
+  padding: 18px 52px 18px 20px;
+  font: inherit;
+  font-size: 18px;
+  color: var(--text);
+  appearance: none;   /* hide the browser's own arrow, so we can place ours */
+  background: white url('/arrow.svg') no-repeat right 20px center;
+  border: 2px solid var(--dark);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.hint {
+  margin: 16px 0 0;
+  color: var(--muted);
+}
+
+.hint.error {
+  font-weight: 600;
+  color: #b42318;
+}
+
+/* Message box with a coloured left edge */
+.banner {
+  margin: 16px 0;
+  padding: 14px 18px;
+  background: white;
+  border-left: 5px solid var(--dark);
+  border-radius: 8px;
+}
+
+.banner p {
+  margin: 2px 0 0;
+}
+
+.banner-error {
+  background: #fdecea;
+  border-left-color: #b42318;
+}
+
+.reference {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+main a {
+  color: var(--text);
+  font-weight: 600;
+}
