@@ -17,6 +17,7 @@ from langgraph.runtime import get_runtime
 from pydantic import BaseModel, Field
 
 from src.agents.policy_agent import policy_refs
+from src.agents.case_updates import add_note, describe
 
 load_dotenv()
 
@@ -115,6 +116,8 @@ def make_investigation_node(agent):
 
         recommendation = result["structured_response"].model_dump()
         agents_asked = [m.name for m in result["messages"] if m.type == "tool"]   # who it delegated to
+        add_note(state["complaint_id"], f"Recommendation (attempt {attempts}): {describe(recommendation)}",
+                 state.get("requested_by"))
         return {
             "recommendation": recommendation,
             "policy_refs_seen": _refs_from_policy_agent(result["messages"]),

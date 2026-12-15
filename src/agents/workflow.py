@@ -39,6 +39,7 @@ class CaseFile(TypedDict, total=False):    #shared states
 
     #filled by human approval step
     approval: Optional[str]
+    decided_by: Optional[str]   #supervisor's employee_id
 
     #filled by complaint agent (action step)
     action_result: dict

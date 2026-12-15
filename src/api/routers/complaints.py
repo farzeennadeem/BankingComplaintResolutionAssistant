@@ -1,20 +1,43 @@
 """Complaint routes (Exercise 3.2.2). Each route only calls the service;
 the service decides what is allowed."""
-from typing import Literal, Optional
-
 from decimal import Decimal
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Query, Request
 
 from src.api.schemas import (AssignRequest, AssignResult, CloseRequest, CloseResult, Complaint,
-                             ComplaintUpdateRequest, ComplaintUpdateResult, CreateComplaintRequest,
-                             CreateComplaintResult, DeleteResult, StatusUpdateRequest,
-                             StatusUpdateResult)
+                             ComplaintNotes, ComplaintQueue, ComplaintUpdateRequest,
+                             ComplaintUpdateResult, CreateComplaintRequest, CreateComplaintResult,
+                             DeleteResult, Note, NoteRequest, StatusUpdateRequest,
+                             StatusUpdateResult, Timeline)
 
 from fastapi import Depends
 from src.api.auth import get_current_user, get_staff_user
 
 router = APIRouter(prefix="/complaints", tags=["Complaints"])
+
+
+@router.get("/queue", response_model=ComplaintQueue)          # must come before /{complaint_id}
+def get_queue(request: Request, user: dict = Depends(get_staff_user)):
+    """Work queue: an Analyst's assigned complaints; a Supervisor sees all open work."""
+    return request.app.state.service.get_queue(user)
+
+
+@router.get("/{complaint_id}/notes", response_model=ComplaintNotes)
+def get_notes(complaint_id: str, request: Request, user: dict = Depends(get_staff_user)):
+    return request.app.state.service.get_notes(complaint_id)
+
+
+@router.post("/{complaint_id}/notes", response_model=Note, status_code=201)
+def add_note(complaint_id: str, body: NoteRequest, request: Request,
+             user: dict = Depends(get_staff_user)):
+    """Add a note (Analyst or Supervisor). Notes can't be edited or deleted."""
+    return request.app.state.service.add_note(complaint_id, body.note_text, author_id=user["user_id"])
+
+
+@router.get("/{complaint_id}/timeline", response_model=Timeline)
+def get_timeline(complaint_id: str, request: Request, user: dict = Depends(get_staff_user)):
+    """Status changes and notes together, oldest first."""
+    return request.app.state.service.get_timeline(complaint_id)
 
 
 @router.get("/{complaint_id}", response_model=Complaint)

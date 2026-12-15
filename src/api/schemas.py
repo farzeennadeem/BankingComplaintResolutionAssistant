@@ -36,6 +36,7 @@ class ComplaintSummary(Out):                  # one complaint in a customer's li
     priority: Optional[str] = None
     channel: str
     received_at: str
+    assigned_analyst_id: Optional[str] = None
 
 
 class CustomerComplaints(Out):
@@ -49,6 +50,7 @@ class HistoryRow(Out):
     old_status: Optional[str] = None             # None for the first row
     new_status: str
     changed_at: str
+    changed_by: Optional[str] = None
     changed_by_role: Optional[str] = None
 
 
@@ -177,7 +179,41 @@ class CloseResult(Out):
     audit_event_id: str
 
 
+class ComplaintQueue(Out):                       # GET /complaints/queue
+    complaints: List[ComplaintSummary]
+
+
+class Note(Out):
+    note_id: int
+    complaint_id: str
+    author_id: str
+    note_text: str
+    created_at: str
+
+
+class ComplaintNotes(Out):
+    complaint_id: str
+    notes: List[Note]
+
+
+class TimelineEntry(Out):                       # one status change or one note
+    type: Literal["status", "note"]
+    at: str
+    by: Optional[str] = None
+    text: str
+    old_status: Optional[str] = None
+    new_status: Optional[str] = None
+
+
+class Timeline(Out):
+    complaint_id: str
+    entries: List[TimelineEntry]
+
+
 # Sprint 3 requests
+
+class NoteRequest(Strict):
+    note_text: str = Field(min_length=1, max_length=2000)
 
 Categories = Literal["Fee Dispute", "Service Delay", "Transaction Error", "Online Banking",
                      "Card Issue", "Customer Service", "Fraud Claim"]

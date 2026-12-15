@@ -20,6 +20,24 @@ class ComplaintRepository:
         ).mappings().fetchall()
         return [dict(r) for r in rows]
 
+    def get_active(self, assigned_to=None):
+        """Complaints still being worked on (not closed or deleted, any spelling), newest first.
+        With assigned_to: only that analyst's complaints (their work queue)."""
+        sql = "SELECT * FROM complaint WHERE UPPER(status) NOT IN ('CLOSED', 'DELETED')"
+        params = {}
+        if assigned_to:
+            sql += " AND assigned_analyst_id = :assigned_to"
+            params["assigned_to"] = assigned_to
+        rows = self.conn.execute(text(sql + " ORDER BY received_at DESC"), params).mappings().fetchall()
+        return [dict(r) for r in rows]
+
+    def get_by_status(self, status):
+        rows = self.conn.execute(
+            text("SELECT * FROM complaint WHERE status = :status ORDER BY received_at"),
+            {"status": status},
+        ).mappings().fetchall()
+        return [dict(r) for r in rows]
+
     def create(self, complaint_id, customer_id, account_id, channel, category, complaint_text, priority):
         # No commit here: whoever opened the transaction decides whether it is saved.
         self.conn.execute(

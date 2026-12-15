@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from src.data.database_manager import DatabaseManager
 from src.domain.errors import DomainError
 from src.services.complaint_service import ComplaintService
+from src.agents.case_updates import set_status
 
 service = ComplaintService(DatabaseManager())
 
@@ -74,12 +75,17 @@ def intake_node(state):
         "missing_info": missing,
         "urgency": urgency,
         "attempts": 0, 
+        "approval": None, "decided_by": None, "action_result": None, "check_problems": [],   # fresh run: forget the last one
+        "error": None, "outcome": None,
         "last_step": "intake",
         "trace": [_trace("ok" if not missing else "needs_info",
                          urgency=urgency, missing=missing)],
     }
     if missing:
         result["outcome"] = "needs_info"
+    elif result["complaint"]["status"] == "Open":           # investigation starts: Open -> In Review
+        set_status(complaint_id, "In Review", state.get("requested_by"), "Investigation started")
+        result["complaint"]["status"] = "In Review"
     return result
 
 

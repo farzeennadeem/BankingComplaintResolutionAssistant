@@ -19,6 +19,7 @@ from src.data.transaction_repository import TransactionRepository
 from src.data.complaint_repository import ComplaintRepository 
 from src.data.customer_repository import CustomerRepository 
 from src.data.history_repository import HistoryRepository 
+from src.data.note_repository import NoteRepository
 from src.data.service_request_repository import ServiceRequestRepository 
 from src.domain.errors import ApprovalRequired, ForbiddenRole, InvalidTransition, NotFound, ValidationError
 from src.domain.models import CLOSABLE, ComplaintStatus, Role, needs_approval, normalise_status, transition_problem 
@@ -35,13 +36,14 @@ class Repositories:
     fees: object = None
     audit: object = None
     employees: object = None
+    notes: object = None
 
 def make_repositories(conn): 
     """The real repositories, all on one connection (so one transaction).""" 
     return Repositories(CustomerRepository(conn), AccountRepository(conn), ComplaintRepository(conn), 
                         HistoryRepository(conn), ServiceRequestRepository(conn),
                         TransactionRepository(conn), FeeRepository(conn), AuditRepository(conn),
-                        EmployeeRepository(conn)) 
+                        EmployeeRepository(conn), NoteRepository(conn)) 
 
   
 
@@ -93,9 +95,10 @@ class ComplaintService:
                 complaint = self.repositories(conn).complaints.get_by_id(complaint_id)
                 if complaint is None:
                     raise NotFound(f"Complaint {complaint_id} not found.")
-                complaint["history"] = self.repositories(conn).history.get_for_complaint(complaint_id)
+                complaint["history"] = [_clean_history(h) for h in
+                                        self.repositories(conn).history.get_for_complaint(complaint_id)]
                 complaint["linked_service_requests"] = self.repositories(conn).requests.get_for_complaint(complaint_id)
-            return complaint
+            return _clean(complaint)            # old spellings (OPEN, IN_PROGRESS) shown as Open, In Review
 
     def change_status(self, complaint_id, target_status, reason, role, actor_id=None):
         target = _v(target_status)                           # accept "In Review" or ComplaintStatus.IN_REVIEW
@@ -152,7 +155,7 @@ class ComplaintService:
             if repos.customers.get_by_id(customer_id) is None:
                 raise NotFound(f"Customer {customer_id} not found.")
             complaints = repos.complaints.get_for_customer(customer_id)
-        return {"customer_id": customer_id, "complaints": complaints}
+        return {"customer_id": customer_id, "complaints": [_clean(c) for c in complaints]}
 
     def create_complaint(self, customer_id, account_id, channel, category, complaint_text, priority, actor_id=None):
         with self.db.transaction() as conn:
@@ -280,6 +283,83 @@ class ComplaintService:
         return {"fee_id": fee_id, "account_id": fee["account_id"], "amount_refunded": float(amount),
                 "current_balance": float(after), "transaction_id": transaction_id, "audit_id": audit_id}
 
+    # ---------- Front-end support: work queue, workflow statuses, notes, timeline ----------
+
+    def get_queue(self, user):
+        """Work queue: an Analyst sees the complaints assigned to them; a Supervisor sees every
+        complaint still being worked on (not Closed or Deleted). Newest first."""
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            if _v(user["role"]) == Role.SUPERVISOR.value:
+                complaints = repos.complaints.get_active()
+            else:
+                complaints = repos.complaints.get_active(assigned_to=user["user_id"])
+        return {"complaints": [_clean(c) for c in complaints]}
+
+    def get_pending_approval(self):
+        """Complaints the workflow has paused for a supervisor's decision."""
+        with self.db.transaction() as conn:
+            complaints = self.repositories(conn).complaints.get_by_status(ComplaintStatus.PENDING_APPROVAL.value)
+        return [_clean(c) for c in complaints]
+
+    def set_workflow_status(self, complaint_id, target, actor_id, reason):
+        """Status moves made by the investigation workflow itself, e.g. Open -> In Review when an
+        investigation starts, In Review -> Pending Approval while it waits for a supervisor, and back
+        after the decision. Not a route or an MCP tool: only the workflow calls it, after its own checks.
+        Records history and audit like every other change. Returns False if the status was already target."""
+        target = _v(target)
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            complaint = repos.complaints.get_by_id(complaint_id)
+            if complaint is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            current = normalise_status(complaint["status"])
+            if current == target:
+                return False                    # nothing to change (safe to call twice)
+            repos.complaints.update_status(complaint_id, target)
+            repos.history.add(complaint_id, current, target, _now(), actor_id)
+            repos.audit.add("COMPLAINT", complaint_id, "STATUS_CHANGE", actor_id, _now(),
+                            f"{current} -> {target}: {reason}")
+        return True
+
+    def add_note(self, complaint_id, note_text, author_id):
+        """Add a note to a complaint. Notes can't be edited or deleted (audit trail)."""
+        note_text = (note_text or "").strip()
+        if not 1 <= len(note_text) <= 2000:
+            raise ValidationError("note_text must be 1 to 2000 characters.")
+        created_at = _now()
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            if repos.complaints.get_by_id(complaint_id) is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            note_id = repos.notes.add(complaint_id, author_id, note_text, created_at)
+        return {"note_id": note_id, "complaint_id": complaint_id, "author_id": author_id,
+                "note_text": note_text, "created_at": created_at}
+
+    def get_notes(self, complaint_id):
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            if repos.complaints.get_by_id(complaint_id) is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            notes = repos.notes.get_for_complaint(complaint_id)
+        return {"complaint_id": complaint_id, "notes": notes}
+
+    def get_timeline(self, complaint_id):
+        """Status changes and notes in one list, oldest first, ready for the timeline screen."""
+        with self.db.transaction() as conn:
+            repos = self.repositories(conn)
+            if repos.complaints.get_by_id(complaint_id) is None:
+                raise NotFound(f"Complaint {complaint_id} not found.")
+            history = [_clean_history(h) for h in repos.history.get_for_complaint(complaint_id)]
+            notes = repos.notes.get_for_complaint(complaint_id)
+        entries = [{"type": "status", "at": str(h["changed_at"]), "by": h.get("changed_by"),
+                    "text": f"{h['old_status'] or 'New'} -> {h['new_status']}",
+                    "old_status": h["old_status"], "new_status": h["new_status"]} for h in history]
+        entries += [{"type": "note", "at": str(n["created_at"]), "by": n["author_id"],
+                     "text": n["note_text"]} for n in notes]
+        entries.sort(key=lambda e: e["at"])     # mixed together by time
+        return {"complaint_id": complaint_id, "entries": entries}
+
     def delete_complaint(self, complaint_id, reason, role, actor_id=None):
         """DELETE (soft): mark the complaint Deleted. The row, its history and audit trail stay.
         Supervisor only."""
@@ -306,6 +386,16 @@ class ComplaintService:
 def _v(value):
     """Enum member or plain string -> plain string.""" 
     return getattr(value, "value", value)
+
+
+def _clean(complaint):
+    """A complaint row with its status in today's spelling (the database itself isn't changed)."""
+    return {**complaint, "status": normalise_status(complaint.get("status"))}
+
+
+def _clean_history(row):
+    return {**row, "old_status": normalise_status(row.get("old_status")) if row.get("old_status") else None,
+            "new_status": normalise_status(row.get("new_status"))}
 
 
 def _now():

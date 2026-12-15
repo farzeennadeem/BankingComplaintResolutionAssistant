@@ -9,6 +9,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import get_runtime
 
+from src.agents.case_updates import add_note
+
 load_dotenv()
 
 model = ChatGoogleGenerativeAI(  # creates LLM to generate responses
@@ -85,6 +87,13 @@ def make_action_node(agent):
     """Wrap the complaint agent as the workflow's action step."""
 
     async def action_node(state):
+        update = await _act(state)
+        author = state.get("decided_by") or state.get("requested_by")      # approver, or who started it
+        detail = update.get("error") or update.get("action_result")
+        add_note(state["complaint_id"], f"Action {update['outcome']}: {detail}", author)
+        return update
+
+    async def _act(state):
         rec = state.get("recommendation") or {}
         action = rec.get("action")
 
