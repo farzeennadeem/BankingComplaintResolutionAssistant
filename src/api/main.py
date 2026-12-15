@@ -8,6 +8,7 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from contextlib import asynccontextmanager
 
@@ -85,6 +86,14 @@ def create_app(db=None, service=None, retrieval=None):
             log_fields["error_code"] = error_code
         get_logger().info("request", extra=log_fields)
         return response
+
+    # Let the React dev server call this API. Added last so it wraps everything, including error responses
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173"],   # only our front end, not "*"
+        allow_methods=["*"],
+        allow_headers=["*"],                       # includes Authorisation, which carries the JWT
+    )
 
     return app 
 

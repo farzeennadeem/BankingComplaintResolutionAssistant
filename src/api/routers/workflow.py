@@ -66,6 +66,9 @@ async def pending_approvals(request: Request, user: dict = Depends(get_staff_use
     """Complaints waiting for a supervisor's decision, each with the recommendation to decide on.
     Waiting cases live in workflow memory: after a restart 'waiting' is false and the complaint
     must be investigated again before it can be decided."""
+    if user["role"] != "Supervisor":                         # analysts see the status on the complaint instead
+        raise ForbiddenRole("Only a Supervisor can see the approval queue.")
+
     workflow = request.app.state.workflow
     pending = []
     for c in request.app.state.service.get_pending_approval():
